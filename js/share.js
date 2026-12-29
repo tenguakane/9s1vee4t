@@ -13,7 +13,7 @@ async function fontData(f) {
 async function base() {
   await Promise.all(['800 60px "Fixel Display"', '600 30px "Fixel Text"', '400 30px "Fixel Text"'].map((f) => document.fonts.load(f, 'Aя')));
   const cv = Object.assign(document.createElement('canvas'), { width: W, height: H }); const x = cv.getContext('2d');
-  x.fillStyle = css('--sky'); x.fillRect(0, 0, W, H); x.fillStyle = css('--on-sky'); x.textBaseline = 'alphabetic';
+  const bg = x.createLinearGradient(0, 0, W * 0.6, H); bg.addColorStop(0, css('--sky')); bg.addColorStop(1, css('--sky2')); x.fillStyle = bg; x.fillRect(0, 0, W, H); x.fillStyle = css('--on-sky'); x.textBaseline = 'alphabetic';
   return { cv, x };
 }
 function fit(x, text, font, size, max) { do { x.font = font.replace('$', size); size -= 2; } while (x.measureText(text).width > max && size > 20); return text; }
@@ -47,12 +47,14 @@ export async function shareStats({ me, queue }) {
   x.font = '800 200px "Fixel Display"'; x.fillText(`${num(me.total)} ${t('hour')}`, 68, 310);
   x.font = '600 46px "Fixel Text"'; x.fillText(`${t('kTotal')}, ${num((me.total / n / 24) * 100, 0)} %`, 80, 404);
   const max = Math.max(8, ...r.map((v) => v.hours)); const y0 = 1010; const h = 540; const bw = (W - 160) / n;
+  const g = x.createLinearGradient(0, y0, 0, y0 - h); g.addColorStop(0, css('--g1')); g.addColorStop(0.55, css('--g2')); g.addColorStop(1, css('--g3'));
+  const panel = css('--page'); x.fillStyle = panel; x.globalAlpha = 0.86; x.beginPath(); x.roundRect(48, y0 - h - 40, W - 96, h + 118, 36); x.fill(); x.globalAlpha = 1;
   r.forEach((v, i) => {
     const bh = (v.hours / max) * h; const w = Math.max(3, bw * 0.78); const px = 80 + i * bw;
-    x.fillStyle = css('--on-sky'); x.beginPath(); if (bh) x.roundRect(px, y0 - bh, w, bh, [Math.min(8, w / 2, bh), Math.min(8, w / 2, bh), 0, 0]); x.fill();
+    x.fillStyle = g; x.beginPath(); if (bh) x.roundRect(px, y0 - bh, w, bh, [Math.min(8, w / 2, bh), Math.min(8, w / 2, bh), 0, 0]); x.fill();
   });
-  x.fillRect(80, y0, W - 160, 4); x.font = '400 30px "Fixel Text"';
-  x.fillText(d(r[0].date), 80, y0 + 46); x.textAlign = 'right'; x.fillText(d(r[n - 1].date), W - 80, y0 + 46); x.textAlign = 'left';
+  x.fillStyle = css('--ink'); x.fillRect(80, y0, W - 160, 4); x.font = '400 30px "Fixel Text"';
+  x.fillText(d(r[0].date), 80, y0 + 46); x.textAlign = 'right'; x.fillText(d(r[n - 1].date), W - 80, y0 + 46); x.textAlign = 'left'; x.fillStyle = css('--on-sky');
   [[`${num(me.avg)} ${t('hour')}`, t('kAvg')], [`${num(me.longest)} ${t('hour')}`, t('kLong')], [`${me.clean}`, t('kCleanS')]].forEach(([v, l], i) => {
     const px = 80 + i * 318; x.font = '800 62px "Fixel Display"'; x.fillText(v, px - 2, 1186);
     fit(x, l, '400 $px "Fixel Text"', 28, 300); x.fillText(l, px, 1232);

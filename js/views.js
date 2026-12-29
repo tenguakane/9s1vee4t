@@ -42,7 +42,7 @@ export function house(bits, { nowMin = null, queue = '', wake = 0 } = {}) {
     g += `<rect x="${px}" y="${py}" width="${PW}" height="${PH}" fill="var(--facade)" stroke="var(--seam)" stroke-width="1.5"/><text x="${px + PW / 2}" y="${py + 17}" text-anchor="middle" class="hr">${h}</text>`;
     for (let k = 0; k < 2; k += 1) {
       const i = h * 2 + k; const x = px + 10 + k * 40; const y = py + 24; const s = bits ? bits[i] : null;
-      const fill = s === '0' ? 'var(--lit)' : s === '1' ? 'var(--dark)' : s === '2' ? 'url(#mb)' : 'none';
+      const fill = s === '0' ? 'url(#wl)' : s === '1' ? 'url(#wd)' : s === '2' ? 'url(#mb)' : 'none';
       const frame = s === '0' ? 'var(--lit-frame)' : 'var(--dark-frame)';
       const inside = s === '0' ? (i === cur ? cat(x, y) : deco(i, x, y)) : s === '1' && i === cur ? candle(x, y) : '';
       g += `<g class="w${i < cur ? ' past' : ''}" data-i="${i}" style="--i:${i + wake}"><rect x="${x}" y="${y}" width="32" height="40" fill="${fill}" stroke="${frame}" stroke-width="1.6"${s ? '' : ' stroke-dasharray="3 4" opacity=".6"'}/>${inside}${s && s !== '1' ? `<path d="M${x + 16} ${y}v40M${x + 16} ${y + 13}h16" stroke="${frame}" stroke-width="1.6" fill="none"/>` : s ? `<path d="M${x + 16} ${y}v${i === cur ? 10 : 40}M${x + 16} ${y + 10}h16" stroke="${frame}" stroke-width="1.4" fill="none"/>` : ''}</g>`;
@@ -51,7 +51,7 @@ export function house(bits, { nowMin = null, queue = '', wake = 0 } = {}) {
   }
   const by = Y0 + PH * 6; const cx = W / 2;
   return `<svg viewBox="0 0 ${W} ${H}" data-house="${bits ?? ''}" role="img" aria-label="${bits ? offText(bits) : t('notYet')}">
-<defs><pattern id="mb" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="var(--lit)"/><rect width="4" height="8" fill="var(--dark)"/></pattern></defs>
+<defs><linearGradient id="wl" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--lit2)"/><stop offset=".7" style="stop-color:var(--lit)"/></linearGradient><linearGradient id="wd" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--dark2)"/><stop offset="1" style="stop-color:var(--dark)"/></linearGradient><pattern id="mb" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="var(--lit)"/><rect width="4" height="8" fill="var(--dark)"/></pattern></defs>
 <g stroke="var(--roof)" stroke-width="2.5" fill="none"><path d="M82 ${Y0 - 10}V8M68 12h28M72 19h20M300 ${Y0 - 10}V16M290 20h20"/></g>
 <rect x="206" y="${Y0 - 30}" width="44" height="22" fill="var(--roof)"/><rect x="${X0 - 6}" y="${Y0 - 11}" width="${PW * 4 + 12}" height="11" fill="var(--roof)"/>
 ${g}
@@ -71,7 +71,7 @@ function arc(r0, r1, from, to) {
 }
 function dial(c) {
   const ring = (bits, r0, r1, day) => (bits ? intervals(bits) : [{ state: null, from: 0, to: 1440 }]).map((x) =>
-    `<path class="arc" data-tip="${esc(bits ? `<b>${day}, ${hhmm(x.from)}–${hhmm(x.to)}</b><br>${word(x.state)}, ${dur(x.to - x.from)}` : t('notYet'))}" d="${arc(r0, r1, x.from, x.to)}" fill="${x.state === '1' ? 'var(--dark)' : x.state === '0' ? 'var(--lit)' : x.state === '2' ? 'var(--maybe)' : 'none'}" stroke="var(--on-sky)" stroke-width="1.5" ${bits ? '' : 'stroke-dasharray="4 5" opacity=".6"'}/>`).join('');
+    `<path class="arc" data-tip="${esc(bits ? `<b>${day}, ${hhmm(x.from)}–${hhmm(x.to)}</b><br>${word(x.state)}, ${dur(x.to - x.from)}` : t('notYet'))}" d="${arc(r0, r1, x.from, x.to)}" fill="${x.state === '1' ? 'url(#dd)' : x.state === '0' ? 'url(#dl)' : x.state === '2' ? 'var(--maybe)' : 'none'}" stroke="var(--on-sky)" stroke-width="1.5" ${bits ? '' : 'stroke-dasharray="4 5" opacity=".6"'}/>`).join('');
   let ticks = '';
   for (let h = 0; h < 24; h += 1) {
     const a = (h / 24) * 2 * Math.PI; const [x, y] = polar(232, a);
@@ -81,7 +81,7 @@ function dial(c) {
   const today = c.bits(c.today); const next = c.tl[0];
   const real = c.real != null && c.real !== next?.state;
   const left = !real && next?.state != null && next.b - c.ms < 36 * 36e5 ? dur((next.b - c.ms) / 6e4) : hhmm(c.nowMin);
-  return `<svg class="dial" viewBox="0 0 500 500" role="img" aria-label="${today ? offText(today) : t('notYet')}">
+  return `<svg class="dial" viewBox="0 0 500 500" role="img" aria-label="${today ? offText(today) : t('notYet')}"><defs><radialGradient id="dl" gradientUnits="userSpaceOnUse" cx="250" cy="250" r="214"><stop offset=".5" style="stop-color:var(--lit)"/><stop offset="1" style="stop-color:var(--lit2)"/></radialGradient><radialGradient id="dd" gradientUnits="userSpaceOnUse" cx="250" cy="250" r="214"><stop offset=".5" style="stop-color:var(--dark)"/><stop offset="1" style="stop-color:var(--dark2)"/></radialGradient></defs>
 ${ring(today, 158, 214, t('today'))}${ring(c.bits(c.tomorrow), 118, 148, t('tomorrow'))}${ticks}
 <path d="M${x1} ${y1}L${x2} ${y2}" stroke="var(--now-edge)" stroke-width="9" stroke-linecap="round"/><path d="M${x1} ${y1}L${x2} ${y2}" stroke="var(--now)" stroke-width="5" stroke-linecap="round"/>
 <text x="250" y="246" text-anchor="middle" class="dbig">${left.replace(/\u00a0/g, ' ')}</text><text x="250" y="276" text-anchor="middle" class="dsub">${(real ? c.real : next?.state) === '1' ? t('isOff') : (real ? c.real : next?.state) === '0' ? t('isOn') : ''}</text>

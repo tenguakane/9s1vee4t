@@ -114,6 +114,7 @@ function chrome(power) {
   Object.assign(document.documentElement.dataset, { look, theme }); if (S.last !== `${look}:${theme}` && !ui.preview) { S.last = `${look}:${theme}`; save(); } document.body.dataset.power = power;
   $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--sky').trim();
   document.title = t('app');
+  $('#tabs').style.setProperty('--at', ['now', 'stats', 'places'].indexOf(ui.tab));
   $('#tabs').innerHTML = ['now', 'stats', 'places'].map((k) => `<button data-tab="${k}"${ui.tab === k ? ' aria-current="page"' : ''}>${ICON[k]}${t(k)}</button>`).join('');
   $('#plates').innerHTML = S.places.length ? `${S.places.map((p) => `<button class="plate" data-place="${p.id}" aria-pressed="${p.id === place()?.id && ui.tab === 'now'}"><b class="num">${p.queue}</b>${esc(p.name)}</button>`).join('')}<button class="plate plus" data-act="add" aria-label="${t('add')}">+</button>` : `<span class="plate" style="box-shadow:none;padding-left:0"><b>${t('app')}</b></span>`;
 }
@@ -164,7 +165,7 @@ function factScreen() {
   const p = S.places.find((x) => x.id === ui.factP) ?? place(); const c = ctx(p); chrome(status(ctx(place())).power);
   const dates = Object.keys(D[p.op]?.days ?? {}).sort(); if (!dates.length) { main.innerHTML = `<div class="page"><p>${D[p.op] ? t('histErr') : ''}</p></div>`; return null; }
   const from = S.period === 'all' ? dates[0] : [dates[0], addDays(c.today, 1 - Number(S.period))].sort()[1]; const start = kyivMs(from, 0);
-  const r = factPage({ places: S.places, p, plan: planned(p, bitsOf, from, addDays(c.today, 1)), marks: c.marks.filter((f) => (f.b ?? c.ms) > start), from, now: c.ms, period: S.period, all: ui.allRows, width: document.documentElement.clientWidth });
+  const r = factPage({ places: S.places, p, plan: planned(p, bitsOf, from, addDays(c.today, 1)), marks: c.marks.filter((f) => (f.b ?? c.ms) > start), from, now: c.ms, period: S.period, all: ui.allRows, width: document.documentElement.clientWidth - (document.documentElement.dataset.theme.startsWith('glass') ? 44 : 0) });
   main.innerHTML = r.html; return r.events;
 }
 function statTarget() {
@@ -176,7 +177,7 @@ function statsScreen() {
   const s = statTarget(); const h = D[s.op]?.history; const p = place(); chrome(p && D[p.op] ? status(ctx(p)).power : 'on');
   if (!h) { main.innerHTML = `<div class="page"><p>${D[s.op] ? t('histErr') : ''}</p></div>`; return; }
   const mine = S.places.map((x) => ({ v: `${x.op}:${x.queue}`, l: `${x.name}, ${x.queue}` })); const rest = Object.entries(OPS).flatMap(([op, o]) => o.queues.map((q) => ({ v: `${op}:${q}`, l: `${t(op === 'dtek' ? 'opDtek' : 'opCek')} ${q}` })));
-  main.innerHTML = statsPage({ head: S.places.length ? modeSwitch('plan') : '', history: h, options: [...mine, ...rest.filter((r) => !mine.some((m) => m.v === r.v))], sel: s.v, queues: OPS[s.op].queues, op: s.op, queue: s.queue, today: kyiv().date, period: S.period, sort: ui.sort, allRows: ui.allRows, width: document.documentElement.clientWidth });
+  main.innerHTML = statsPage({ head: S.places.length ? modeSwitch('plan') : '', history: h, options: [...mine, ...rest.filter((r) => !mine.some((m) => m.v === r.v))], sel: s.v, queues: OPS[s.op].queues, op: s.op, queue: s.queue, today: kyiv().date, period: S.period, sort: ui.sort, allRows: ui.allRows, width: document.documentElement.clientWidth - (document.documentElement.dataset.theme.startsWith('glass') ? 44 : 0) });
 }
 const statRows = () => { const s = statTarget(); return compute(D[s.op].history, s.queue, OPS[s.op].queues, kyiv().date, S.period).me; };
 
@@ -369,7 +370,7 @@ document.addEventListener('click', (ev) => {
   else if (d.fedit) { const f = S.facts.find((x) => x.i === d.fedit); openFact(S.places.find((x) => x.id === f.p), f, null); }
   else if (d.fnew) { const [a, b] = d.fnew.split(':').map(Number); openFact(ui.tab === 'stats' ? S.places.find((x) => x.id === ui.factP) ?? place() : place(), null, { a, b }); }
   else if (d.smode) { S.statMode = d.smode; ui.allRows = false; save(); render(); }
-  else if (d.tab) { ui.tab = d.tab; history.replaceState(null, '', d.tab === 'now' ? location.pathname : `#${d.tab}`); scrollTo(0, 0); render(); if (d.tab === 'stats' && !D[statTarget().op]) refresh(); }
+  else if (d.tab) { ui.tab = d.tab; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); setTimeout(() => main.classList.remove('enter'), 1400); history.replaceState(null, '', d.tab === 'now' ? location.pathname : `#${d.tab}`); scrollTo(0, 0); render(); if (d.tab === 'stats' && !D[statTarget().op]) refresh(); }
   else if (d.place) { S.active = d.place; ui.tab = 'now'; ui.statSel = null; history.replaceState(null, '', location.pathname); save(); render(); }
   else if (d.view) { S.view = d.view; save(); const x = scrollX; const y = scrollY; const sl = $('.stage .seg').scrollLeft; render(); $('.stage .seg').scrollLeft = sl; scrollTo(x, y); $(`[data-view=${d.view}]`).focus({ preventScroll: true }); }
   else if (d.period) { S.period = d.period; ui.allRows = false; save(); render(); }
