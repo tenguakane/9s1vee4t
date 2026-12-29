@@ -25,18 +25,19 @@ export function compute(history, queue, queues, today, period) {
 }
 
 /* стовпчики зі шкалою: одна вісь, підказка на весь стовпець дня */
-function frame(n, W, H, max, min, step, unit) {
+export function frame(n, W, H, max, min, step, unit) {
   const L = 34; const B = 26; const y = (v) => 10 + ((max - v) / (max - min)) * (H - B - 10); const bw = (W - L) / n;
   let grid = '';
   for (let v = min; v <= max + 1e-9; v += step) grid += `<path class="grid" d="M${L} ${y(v)}H${W}"/><text x="${L - 8}" y="${y(v) + 5}" text-anchor="end">${v > 0 && min < 0 ? '+' : ''}${num(v)}</text>`;
   return { L, y, bw, grid, W, H, unit, x: (i) => L + i * bw };
 }
 const every = (n, W) => Math.max(1, Math.ceil(n / Math.floor(W / 68)));
+export const xticks = (dates, f) => xlabels(dates.map((date) => ({ date })), f);
 function xlabels(rows, f) {
   const k = every(rows.length, f.W - f.L);
   return rows.map((r, i) => ((rows.length - 1 - i) % k ? '' : `<text x="${i === rows.length - 1 && f.bw < 50 ? f.W : f.x(i) + f.bw / 2}" y="${f.H - 4}" text-anchor="${i === rows.length - 1 && f.bw < 50 ? 'end' : 'middle'}">${rows.length <= 8 ? `${wd(weekday(r.date))} ${+r.date.slice(8)}` : short(r.date).replace('.', '')}</text>`)).join('');
 }
-const barPath = (x, w, y0, y1) => { // заокруглений лише «живий» кінець
+export const barPath = (x, w, y0, y1) => { // заокруглений лише «живий» кінець
   const h = Math.abs(y0 - y1); const r = Math.min(4, w / 2, h); const s = y1 < y0 ? 1 : -1;
   return `M${x} ${y0}V${y1 + s * r}Q${x} ${y1} ${x + r} ${y1}H${x + w - r}Q${x + w} ${y1} ${x + w} ${y1 + s * r}V${y0}Z`;
 };
@@ -74,8 +75,8 @@ export function csv(rows) {
 }
 const stripIntervals = (b) => { const o = []; let a = -1; for (let i = 0; i <= 48; i += 1) { if (b[i] === '1') { if (a < 0) a = i; } else if (a >= 0) { o.push(`${hhmm(a * 30)}-${hhmm(i * 30)}`); a = -1; } } return o.join(' '); };
 
-export function statsPage({ history, place, options, sel, queues, op, queue, today, period, sort, allRows, width }) {
-  const bar = `<div class="bar"><select id="statq" aria-label="${t('thDate')}">${options.map((o) => `<option value="${o.v}"${o.v === sel ? ' selected' : ''}>${esc(o.l)}</option>`).join('')}</select>
+export function statsPage({ head = '', history, place, options, sel, queues, op, queue, today, period, sort, allRows, width }) {
+  const bar = `<div class="bar">${head}<select id="statq" aria-label="${t('thDate')}">${options.map((o) => `<option value="${o.v}"${o.v === sel ? ' selected' : ''}>${esc(o.l)}</option>`).join('')}</select>
 <div class="seg" role="group" aria-label="${t('period')}">${[['7', 'per7'], ['30', 'per30'], ['all', 'perAll']].map(([v, l]) => `<button data-period="${v}" aria-pressed="${v === period}">${t(l)}</button>`).join('')}</div>
 <button class="btn" data-act="sharestats">${t('shareStats')}</button></div>`;
   const c = compute(history, queue, queues, today, period); const m = c.me; const n = m.rows.length;

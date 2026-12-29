@@ -20,19 +20,19 @@ const legend = (maybe) => `<div class="legend"><span><i class="k-on"></i>${t('lg
 /* ---------- будинок ---------- */
 const PW = 92; const PH = 74; const X0 = 16; const Y0 = 46;
 function deco(i, x, y) { // дрібниці за вікном: у кожного своє життя
-  const c = 'fill="#8A6A00"';
+  const c = 'fill="var(--lit-frame)"';
   switch ((i * 7 + 3) % 11) {
     case 0: return `<path ${c} opacity=".5" d="M${x} ${y}h9c0 14-3 24-9 31zM${x + 32} ${y}h-9c0 14 3 24 9 31z"/>`;
     case 3: return `<g ${c} opacity=".75"><path d="M${x + 11} ${y + 40}v-7h10v7z"/><path d="M${x + 16} ${y + 33}c-8-3-8-11-5-13 3 2 5 6 5 13zm0 0c8-3 8-11 5-13-3 2-5 6-5 13z"/></g>`;
-    case 6: return `<g ${c} opacity=".6"><path d="M${x + 16} ${y}v9"  stroke="#8A6A00" stroke-width="1.5"/><path d="M${x + 9} ${y + 16}l4-8h6l4 8z"/></g>`;
+    case 6: return `<g ${c} opacity=".6"><path d="M${x + 16} ${y}v9"  stroke="var(--lit-frame)" stroke-width="1.5"/><path d="M${x + 9} ${y + 16}l4-8h6l4 8z"/></g>`;
     default: return '';
   }
 }
 function cat(x, y) {
-  return `<path fill="#13213F" d="M${x + 8} ${y + 40}c-1-9 1-14 4-17l-1-8 4 3h4l4-3-1 8c4 4 5 9 4 17zM${x + 25} ${y + 40}c5 0 5-6 3-9 5 3 5 10-1 10z"/>`;
+  return `<path fill="var(--lit-ink)" d="M${x + 8} ${y + 40}c-1-9 1-14 4-17l-1-8 4 3h4l4-3-1 8c4 4 5 9 4 17zM${x + 25} ${y + 40}c5 0 5-6 3-9 5 3 5 10-1 10z"/>`;
 }
 function candle(x, y) {
-  return `<rect x="${x + 13}" y="${y + 26}" width="6" height="14" fill="#E9EEF7"/><path class="flame" fill="#FFB21F" d="M${x + 16} ${y + 12}c5 6 4 12 0 12s-5-6 0-12z"/>`;
+  return `<rect x="${x + 13}" y="${y + 26}" width="6" height="14" fill="var(--dark-ink)"/><path class="flame" fill="var(--lit)" d="M${x + 16} ${y + 12}c5 6 4 12 0 12s-5-6 0-12z"/>`;
 }
 export function house(bits, { nowMin = null, queue = '', wake = 0 } = {}) {
   const W = X0 * 2 + PW * 4; const H = Y0 + PH * 6 + 52; const cur = nowMin == null ? -1 : Math.floor(nowMin / 30);
@@ -79,11 +79,12 @@ function dial(c) {
   }
   const a = (c.nowMin / 1440) * 2 * Math.PI; const [x1, y1] = polar(108, a); const [x2, y2] = polar(218, a);
   const today = c.bits(c.today); const next = c.tl[0];
-  const left = next?.state != null && next.b - c.ms < 36 * 36e5 ? dur((next.b - c.ms) / 6e4) : hhmm(c.nowMin);
+  const real = c.real != null && c.real !== next?.state;
+  const left = !real && next?.state != null && next.b - c.ms < 36 * 36e5 ? dur((next.b - c.ms) / 6e4) : hhmm(c.nowMin);
   return `<svg class="dial" viewBox="0 0 500 500" role="img" aria-label="${today ? offText(today) : t('notYet')}">
 ${ring(today, 158, 214, t('today'))}${ring(c.bits(c.tomorrow), 118, 148, t('tomorrow'))}${ticks}
-<path d="M${x1} ${y1}L${x2} ${y2}" stroke="#fff" stroke-width="9" stroke-linecap="round"/><path d="M${x1} ${y1}L${x2} ${y2}" stroke="#E5312B" stroke-width="5" stroke-linecap="round"/>
-<text x="250" y="246" text-anchor="middle" class="dbig">${left.replace(/\u00a0/g, ' ')}</text><text x="250" y="276" text-anchor="middle" class="dsub">${next?.state === '1' ? t('isOff') : next?.state === '0' ? t('isOn') : ''}</text>
+<path d="M${x1} ${y1}L${x2} ${y2}" stroke="var(--now-edge)" stroke-width="9" stroke-linecap="round"/><path d="M${x1} ${y1}L${x2} ${y2}" stroke="var(--now)" stroke-width="5" stroke-linecap="round"/>
+<text x="250" y="246" text-anchor="middle" class="dbig">${left.replace(/\u00a0/g, ' ')}</text><text x="250" y="276" text-anchor="middle" class="dsub">${(real ? c.real : next?.state) === '1' ? t('isOff') : (real ? c.real : next?.state) === '0' ? t('isOn') : ''}</text>
 <style>.dt{font:600 17px var(--body);fill:currentColor}.dbig{font:800 ${left.length > 9 ? 27 : 36}px var(--display);fill:currentColor}.dsub{font:400 17px var(--body);fill:currentColor}</style></svg><p class="hint">${t('dialHint')}</p>${legend()}`;
 }
 const word = (s) => t(s === '1' ? 'slotOff' : s === '2' ? 'slotMaybe' : 'slotOn');

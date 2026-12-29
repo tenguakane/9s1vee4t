@@ -3,18 +3,26 @@ import { dateStr, dur, lang, setLang, t } from './i18n.js';
 import { VIEWS, bindTips, esc, offText } from './views.js';
 import { compute, csv, statsPage, table } from './stats.js';
 import { addrIndex, cityStreets, findHouses, findStreets, recheck, streetHouses } from './addr.js';
-import { mergePlaces, newKey, packLink, syncGist, unpackLink } from './sync.js';
+import { fromFile, mergePlaces, packLink, restore, toFile, unpackLink } from './sync.js';
+import { available, finishLogin, login, logout, needsTap, preloadGoogle, syncCloud } from './cloud.js';
 import { shareDay, shareStats } from './share.js';
+import { compare, cleanFact, fromInput, live, make, ongoing, planned, put, stateNow, toInput, touch } from './facts.js';
+import { factBox, factCsv, factPage, modeSwitch, span } from './factpage.js';
+import { DARK, LIGHT, sample } from './themes.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main'); const dlg = $('#dialog');
 
 /* ---------- стан на пристрої ---------- */
 const KEY = 'svitlo.v1';
-const S = { places: [], del: {}, active: null, view: 'house', lang: navigator.language?.startsWith('ru') ? 'ru' : 'uk', theme: 'auto', period: '30', sync: null, seen: {}, moved: {} };
+const S = { places: [], del: {}, active: null, view: 'house', lang: navigator.language?.startsWith('ru') ? 'ru' : 'uk', theme: 'auto', light: 'sun', dark: 'night', period: '30', cloud: null, dirty: false, seen: {}, moved: {}, facts: [], statMode: 'plan' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* приватний режим */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* приватний режим */ } };
 const ui = { tab: ['stats', 'places'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'now', statSel: null, sort: { key: 'date', dir: -1 }, allRows: false, installer: null, busy: false, wake: true };
+delete S.sync;
+S.facts = S.facts.map(cleanFact).filter(Boolean);
+if (!LIGHT[S.light]) S.light = 'sun';
+if (!DARK[S.dark]) S.dark = 'night';
 setLang(S.lang);
 
 /* ---------- дані ---------- */
@@ -61,11 +69,17 @@ function track() {
 const place = () => S.places.find((p) => p.id === S.active) ?? S.places[0] ?? null;
 function ctx(p = place()) {
   const ms = Date.now(); const n = kyiv(ms); const day = (d, op) => D[op]?.days[d];
-  return { ms, today: n.date, tomorrow: addDays(n.date, 1), nowMin: n.min, op: p.op, queue: p.queue, queues: OPS[p.op].queues, places: S.places, day,
-    bits: (d) => day(d, p.op)?.[p.queue] ?? null, tl: timeline(D[p.op]?.days ?? {}, p.queue, n.date, 3).filter((x) => x.b > ms) };
+  const line = timeline(D[p.op]?.days ?? {}, p.queue, addDays(n.date, -1), 4); const tl = line.filter((x) => x.b > ms); const marks = live(S.facts, p.id); const slot = tl[0]?.state === '1' ? tl[0] : null;
+  return { ms, id: p.id, today: n.date, tomorrow: addDays(n.date, 1), nowMin: n.min, op: p.op, queue: p.queue, queues: OPS[p.op].queues, places: S.places, day, marks, slot, real: stateNow(marks, slot, ms),
+    bits: (d) => day(d, p.op)?.[p.queue] ?? null, tl };
 }
 function status(c) {
   const cur = c.tl[0]; const next = c.tl[1];
+  if (c.real === '1' && cur?.state !== '1') {
+    const f = ongoing(S.facts, c.id); const k = kyiv(f.a);
+    return { power: 'off', title: t('isOff'), html: `${t('fOffExtra', { t: `${k.date === c.today ? '' : `${dateStr(k.date, { day: 'numeric', month: 'short' })} `}${hhmm(k.min)}` })} <span class="big">${dur((c.ms - f.a) / 6e4)}</span>${cur?.state === '0' ? t('fOffExtraSub') : ''}` };
+  }
+  if (c.real === '0' && cur?.state === '1') return { power: 'on', title: t('isOn'), html: next?.state == null ? '' : t('fOnEarly', { t: `${kyiv(next.a).date === c.today ? '' : t('tomorrowW')}${hhmm(kyiv(next.a).min)}` }) };
   if (!cur || cur.state == null) return { power: 'none', title: t('isNone'), html: esc(t('noneText')) };
   const power = cur.state === '1' ? 'off' : cur.state === '2' ? 'maybe' : 'on'; const title = t(power === 'off' ? 'isOff' : power === 'maybe' ? 'isMaybe' : 'isOn');
   if (!next || next.state == null) {
@@ -94,9 +108,11 @@ const ICON = {
   places: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
 };
 function chrome(power) {
-  const look = S.theme === 'dark' || (S.theme === 'auto' && power === 'off') ? 'night' : 'day';
-  document.documentElement.dataset.look = look; document.body.dataset.power = power;
-  $('meta[name=theme-color]').content = look === 'night' ? '#0A1A3C' : '#FFCB1F';
+  if (ui.tab !== 'places') ui.preview = null;
+  const look = ui.preview ?? (S.theme === 'dark' || (S.theme === 'auto' && power === 'off') ? 'night' : 'day');
+  const theme = look === 'night' ? S.dark : S.light;
+  Object.assign(document.documentElement.dataset, { look, theme }); if (S.last !== `${look}:${theme}` && !ui.preview) { S.last = `${look}:${theme}`; save(); } document.body.dataset.power = power;
+  $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--sky').trim();
   document.title = t('app');
   $('#tabs').innerHTML = ['now', 'stats', 'places'].map((k) => `<button data-tab="${k}"${ui.tab === k ? ' aria-current="page"' : ''}>${ICON[k]}${t(k)}</button>`).join('');
   $('#plates').innerHTML = S.places.length ? `${S.places.map((p) => `<button class="plate" data-place="${p.id}" aria-pressed="${p.id === place()?.id && ui.tab === 'now'}"><b class="num">${p.queue}</b>${esc(p.name)}</button>`).join('')}<button class="plate plus" data-act="add" aria-label="${t('add')}">+</button>` : `<span class="plate" style="box-shadow:none;padding-left:0"><b>${t('app')}</b></span>`;
@@ -104,6 +120,7 @@ function chrome(power) {
 function notes(c, p) {
   const out = []; const d = D[p.op];
   if (!d) return '';
+  if (S.dirty && needsTap(S.cloud)) { preloadGoogle().catch(() => {}); out.push(`<div class="note"><div>${t('cAgain')}</div><button class="btn sec" data-act="sync">${t('syncNow')}</button></div>`); }
   if (d.failed) out.push(`<div class="note alert"><div>${t('offline')}</div></div>`);
   else if (d.checked && c.ms - d.checked > 12 * 36e5) out.push(`<div class="note alert"><div>${t('stale', { x: dur((c.ms - d.checked) / 6e4) })}</div><a class="btn sec" href="${OPS[p.op].site}" target="_blank" rel="noopener">${t('official')}</a></div>`);
   for (const day of [c.today, c.tomorrow]) {
@@ -127,7 +144,7 @@ function nowPage() {
   if (!D[p.op]) { main.innerHTML = '<div class="hero" style="min-height:80dvh"></div>'; return; }
   const views = Object.entries(VIEWS).filter(([k]) => k !== 'mine' || S.places.length > 1); const v = views.find(([k]) => k === S.view) ?? views[0];
   const d = D[p.op]; const tm = (ms) => { const k = kyiv(ms); return `${k.date === c.today ? '' : `${dateStr(k.date, { day: 'numeric', month: 'short' })} `}${hhmm(k.min)}`; };
-  main.innerHTML = `<div class="hero"><div class="hero-in"><div class="status"><h1>${st.title}</h1><p class="next">${st.html}</p><div class="facts">${facts(c)}</div></div>
+  main.innerHTML = `<div class="hero"><div class="hero-in"><div class="status"><h1>${st.title}</h1><p class="next">${st.html}</p><div class="facts">${facts(c)}</div>${factBlock(c, p)}</div>
 <div class="stage"><div class="seg" role="group">${views.map(([k, x]) => `<button data-view="${k}" aria-pressed="${k === v[0]}">${t(x[0])}</button>`).join('')}</div><div id="view">${v[1][1](c, ui.wake)}</div></div></div></div>
 <div class="notes">${notes(c, p)}</div>
 <div class="foot"><p>${d.pub ? `${t('updated', { a: tm(d.pub), b: tm(d.checked) })} ` : ''}${t('sched')}</p><div class="actions"><button class="btn sec" data-act="refresh">${t('refresh')}</button>${c.bits(c.today) ? `<button class="btn" data-act="shareday">${t('shareDay')}</button>` : ''}</div></div>`;
@@ -137,36 +154,59 @@ function demoHouse() {
   const c = { today: kyiv().date }; const b = D.dtek?.days[c.today]?.['4.1']; const n = kyiv();
   return VIEWS.house[1]({ bits: (d) => (d === c.today ? b ?? null : null), today: c.today, tomorrow: '', nowMin: n.min, queue: '4.1' }, true).replace(/<div class="hbox"><h3>[^]*?<\/h3>/, '<div class="hbox">').split('<div class="hbox">').slice(0, 2).join('<div class="hbox">').concat('</div>');
 }
+const bitsOf = (d, op, q) => D[op]?.days[d]?.[q] ?? null;
+function factBlock(c, p) {
+  const plan = planned(p, bitsOf, addDays(c.today, -2), c.today); const ended = plan.filter((x) => x.b <= c.ms);
+  const last = compare(plan, c.marks, c.ms).find((e) => e.kind === 'todo' && c.ms - e.plan.b < 36 * 36e5)?.plan ?? null;
+  return factBox({ marks: c.marks, slot: c.slot, st: c.real, last, lastPlanEnd: ended[ended.length - 1]?.b ?? 0, today: c.today });
+}
+function factScreen() {
+  const p = S.places.find((x) => x.id === ui.factP) ?? place(); const c = ctx(p); chrome(status(ctx(place())).power);
+  const dates = Object.keys(D[p.op]?.days ?? {}).sort(); if (!dates.length) { main.innerHTML = `<div class="page"><p>${D[p.op] ? t('histErr') : ''}</p></div>`; return null; }
+  const from = S.period === 'all' ? dates[0] : [dates[0], addDays(c.today, 1 - Number(S.period))].sort()[1]; const start = kyivMs(from, 0);
+  const r = factPage({ places: S.places, p, plan: planned(p, bitsOf, from, addDays(c.today, 1)), marks: c.marks.filter((f) => (f.b ?? c.ms) > start), from, now: c.ms, period: S.period, all: ui.allRows, width: document.documentElement.clientWidth });
+  main.innerHTML = r.html; return r.events;
+}
 function statTarget() {
   const p = place(); const v = ui.statSel ?? (p ? `${p.op}:${p.queue}` : 'dtek:1.1'); const [op, queue] = v.split(':');
   return { v, op, queue };
 }
 function statsScreen() {
+  if (S.statMode === 'fact' && S.places.length) { factScreen(); return; }
   const s = statTarget(); const h = D[s.op]?.history; const p = place(); chrome(p && D[p.op] ? status(ctx(p)).power : 'on');
   if (!h) { main.innerHTML = `<div class="page"><p>${D[s.op] ? t('histErr') : ''}</p></div>`; return; }
   const mine = S.places.map((x) => ({ v: `${x.op}:${x.queue}`, l: `${x.name}, ${x.queue}` })); const rest = Object.entries(OPS).flatMap(([op, o]) => o.queues.map((q) => ({ v: `${op}:${q}`, l: `${t(op === 'dtek' ? 'opDtek' : 'opCek')} ${q}` })));
-  main.innerHTML = statsPage({ history: h, options: [...mine, ...rest.filter((r) => !mine.some((m) => m.v === r.v))], sel: s.v, queues: OPS[s.op].queues, op: s.op, queue: s.queue, today: kyiv().date, period: S.period, sort: ui.sort, allRows: ui.allRows, width: document.documentElement.clientWidth });
+  main.innerHTML = statsPage({ head: S.places.length ? modeSwitch('plan') : '', history: h, options: [...mine, ...rest.filter((r) => !mine.some((m) => m.v === r.v))], sel: s.v, queues: OPS[s.op].queues, op: s.op, queue: s.queue, today: kyiv().date, period: S.period, sort: ui.sort, allRows: ui.allRows, width: document.documentElement.clientWidth });
 }
 const statRows = () => { const s = statTarget(); return compute(D[s.op].history, s.queue, OPS[s.op].queues, kyiv().date, S.period).me; };
 
+const cloudName = (k) => (k === 'google' ? 'Google Drive' : 'Dropbox');
+function cloudBox() {
+  const c = S.cloud; const any = available.dropbox || available.google;
+  if (!c) return any ? `<p>${t('cHelp')}</p><div class="actions">${['dropbox', 'google'].filter((k) => available[k]).map((k) => `<button class="btn" data-cloud="${k}">${t('cLoginTo', { x: cloudName(k) })}</button>`).join('')}</div>${available.google ? `<p class="mute small">${t('cGoogleNote')}</p>` : ''}` : `<p>${t('cHelp')}</p><p class="mute">${t('cSetup')}</p>`;
+  const at = c.at ? new Date(c.at).toLocaleString(S.lang === 'ru' ? 'ru-RU' : 'uk-UA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : t('never'); const err = c.err ?? (needsTap(c) && S.dirty ? 'cAgain' : null);
+  return `<p>${t('cOn', { x: cloudName(c.kind), t: at })}</p>${err ? `<p role="alert"><b>${t(err)}</b></p>` : ''}<div class="actions">${err === 'cLogin' ? `<button class="btn" data-cloud="${c.kind}">${t('cLoginTo', { x: cloudName(c.kind) })}</button>` : `<button class="btn sec" data-act="sync">${t('syncNow')}</button>`}<button class="btn txt" data-act="syncoff">${t('cOff')}</button></div><p class="mute small">${t('cOffNote')}</p>`;
+}
 async function placesPage() {
   const p = place(); chrome(p && D[p.op] ? status(ctx(p)).power : 'on');
+  if (available.google) preloadGoogle().catch(() => {});
   const { default: qrcode } = await import('./qrcode.mjs'); if (ui.tab !== 'places') return;
   let qr = '';
-  if (S.places.length) { const q = qrcode(0, 'L'); q.addData(packLink(S.places, S.sync)); q.make(); qr = `<div class="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div>`; }
+  if (S.places.length) { const q = qrcode(0, 'L'); q.addData(packLink(S.places)); q.make(); qr = `<div class="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div>`; }
   const pages = !!ownRaw() || location.protocol === 'https:'; const ics = p && new URL(`data/ics/${p.op}-${p.queue}.ics`, location.href).href.split('#')[0]; const web = ics?.replace(/^https?/, 'webcal');
   const seg = (name, val, list) => `<div class="seg" role="group">${list.map(([v, l]) => `<button data-set="${name}:${v}" aria-pressed="${v === val}">${l}</button>`).join('')}</div>`;
+  const swatches = (kind, list) => `<div class="themes" role="group">${Object.entries(list).map(([id, n]) => `<button class="th" data-th="${kind}:${id}" aria-pressed="${S[kind] === id}">${sample(id)}<span>${n[S.lang === 'ru' ? 1 : 0]}</span></button>`).join('')}</div>`;
   const a = (u, n) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`;
   main.innerHTML = `<div class="page panel"><section><div class="bar"><h2>${t('places')}</h2><button class="btn" data-act="add">${t('add')}</button></div>
 <div class="plist">${S.places.map((x) => `<div class="pl"><div class="no num">${x.queue}</div><div class="tx"><h3>${esc(x.name)}</h3><p class="mute">${esc([x.city, x.street, x.house].filter(Boolean).join(', ') || t('queueShort', { q: x.queue }))} (${t(x.op === 'dtek' ? 'opDtek' : 'opCek')})</p></div><div class="actions"><button class="btn txt" data-edit="${x.id}">${t('edit')}</button><button class="btn txt" data-del="${x.id}">${t('del')}</button></div></div>`).join('')}</div></section>
 <div class="settings">
-<section><h2>${t('devices')}</h2>${qr ? `<p>${t('qrHelp')}</p>${qr}<button class="btn sec" data-act="copylink">${t('copyLink')}</button>${S.sync ? `<p class="small">${t('qrSync')}</p>` : ''}` : ''}
+<section><h2>${t('devices')}</h2>${qr ? `<p>${t('qrHelp')}</p>${qr}<button class="btn sec" data-act="copylink">${t('copyLink')}</button>` : ''}
 <form data-form="import"><div class="inline"><label class="field"><span>${t('paste')}</span><input name="link" autocomplete="off" inputmode="url"></label><button class="btn sec">${t('importB')}</button></div><p class="mute small" style="margin-top:8px">${t('pasteIos')}</p></form></section>
-<section><h2>${t('auto')}</h2><p>${t('autoHelp')}</p>${S.sync ? `<p>${t('autoOn', { t: S.sync.at ? new Date(S.sync.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : t('never') })}</p>${S.sync.err ? `<p role="alert"><b>${esc(S.sync.err)}</b></p>` : ''}<div class="actions"><button class="btn sec" data-act="sync">${t('syncNow')}</button><button class="btn txt" data-act="syncoff">${t('disable')}</button></div>`
-    : `<p>${a('https://github.com/settings/tokens/new?scopes=gist&description=svitlo-sync', t('autoStep'))}</p><form data-form="sync"><div class="inline"><label class="field"><span>${t('token')}</span><input name="token" type="password" autocomplete="off" required></label><button class="btn sec">${t('enable')}</button></div></form>`}</section>
+<section id="cloud"><h2>${t('cTitle')}</h2>${cloudBox()}<div class="copy"><p class="small">${t('cCopy')}</p><div class="actions"><button class="btn txt" data-act="backup">${t('cBackup')}</button><label class="btn txt" tabindex="0">${t('cRestore')}<input type="file" id="restore" accept=".json,application/json" hidden></label></div></div></section>
 <section><h2>${t('calendar')}</h2><p>${t('calHelp')}</p>${p ? (pages ? `<div class="actions"><a class="btn sec" href="${web}">${t('calApple')}</a><a class="btn sec" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(web)}" target="_blank" rel="noopener">${t('calGoogle')}</a></div><p class="mute small">${esc(p.name)}, ${t('queueShort', { q: p.queue })}. ${t('calLag')}</p>` : `<p class="mute">${t('calPages')}</p>`) : ''}</section>
 <section><h2>${t('install')}</h2>${ui.installer ? `<button class="btn" data-act="install">${t('installB')}</button>` : `<p>${t('installAnd')}</p><p>${t('installIos')}</p>`}</section>
-<section><h2>${t('look')}</h2><h3>${t('theme')}</h3>${seg('theme', S.theme, [['auto', t('thAuto')], ['light', t('thLight')], ['dark', t('thDark')]])}<p class="mute small">${t('thHelp')}</p><h3>${t('lang')}</h3>${seg('lang', S.lang, [['uk', 'Українська'], ['ru', 'Русский']])}</section>
+<section class="wide" id="look"><h2>${t('look')}</h2>${seg('theme', S.theme, [['auto', t('thAuto')], ['light', t('thLight')], ['dark', t('thDark')]])}<p class="mute small">${t('thHelp')}</p>
+${S.theme !== 'light' ? `<h3>${t('darkOnes')}</h3>${swatches('dark', DARK)}` : ''}${S.theme !== 'dark' ? `<h3>${t('lightOnes')}</h3>${swatches('light', LIGHT)}` : ''}<h3>${t('lang')}</h3>${seg('lang', S.lang, [['uk', 'Українська'], ['ru', 'Русский']])}</section>
 <section><h2>${t('about')}</h2><p>${t('aboutText', { a: a('https://github.com/uapowerguardkit/outage-data-ua', 'outage-data-ua'), b: a('https://github.com/termit-uanic/wattlo-data', 'wattlo-data'), e: a('https://github.com/AlexSoft132/outage-data', 'outage-data'), c: a('https://svitlobot.in.ua', 'Світлобот (CC BY 4.0)'), d: a('https://github.com/vkardin/koly', 'Koly') })}</p><div class="actions"><a href="${OPS.dtek.site}" target="_blank" rel="noopener">${t('opDtek')}</a><a href="${OPS.cek.site}" target="_blank" rel="noopener">${t('opCek')}</a></div></section>
 </div></div>`;
 }
@@ -223,23 +263,81 @@ function pickHouse(h) {
 function saveForm() {
   const name = ($('[name=name]', dlg)?.value.trim() || F.house && `${F.street}, ${F.house}` || t('names').split(',')[0]).slice(0, 40); const addr = F.mode === 'addr';
   const p = { id: F.id ?? Math.random().toString(36).slice(2, 7), name, op: F.op, queue: F.queue, city: addr ? F.city : '', street: addr ? F.street : '', house: addr ? F.house : '', m: Date.now() };
-  const i = S.places.findIndex((x) => x.id === p.id); if (i >= 0) p.m = Math.max(p.m, S.places[i].m + 1); if (i < 0) S.places.push(p); else S.places[i] = p;
+  const i = S.places.findIndex((x) => x.id === p.id); if (S.places[i]?.h) p.h = S.places[i].h; if (i >= 0) p.m = Math.max(p.m, S.places[i].m + 1); if (i < 0) S.places.push(p); else S.places[i] = p;
   delete S.moved[p.id]; S.active = p.id; if (i < 0) { ui.tab = 'now'; ui.wake = true; } save(); dlg.close(); toast(t('added')); render(); refresh(); autoSync();
 }
 
+/* ---------- відмітки «як було насправді» ---------- */
+function markDone(err) { if (err) { toast(t(err)); return; } save(); toast(t('fSaved')); render(); autoSync(); }
+function mark(act) {
+  const p = ui.tab === 'stats' ? S.places.find((x) => x.id === ui.factP) ?? place() : place(); const now = Date.now(); const [k, a, b] = act.split(':'); const c = ctx(p); const open = ongoing(S.facts, p.id);
+  if (k === 'new') openFact(p, null, null);
+  else if (k === 'off') { if (!open) markDone(put(S.facts, make(p.id, now, null), now)); }
+  else if (k === 'on' && open) { if (now - open.a < 6e4) { touch(open, { x: 1 }); markDone(); } else markDone(put(S.facts, { ...open, b: now }, now)); }
+  else if (k === 'onat' && open) markDone(put(S.facts, { ...open, b: +a }, now));
+  else if (k === 'skip' && c.slot) markDone(put(S.facts, make(p.id, c.slot.a, c.slot.b, 1), now));
+  else if (k === 'plan') markDone(put(S.facts, make(p.id, +a, +b), now)); else if (k === 'no') markDone(put(S.facts, make(p.id, +a, +b, 1), now));
+}
+const G = {};
+function openFact(p, f, plan) {
+  const now = Date.now(); const near = plan ?? (f && planned(p, bitsOf, addDays(kyiv(f.a).date, -1), addDays(kyiv(f.a).date, 1)).find((x) => x.a < (f.b ?? now) + 36e5 && f.a < x.b + 36e5)) ?? null;
+  const a = f?.a ?? plan?.a ?? now - 36e5; const b = f ? f.b : plan ? Math.min(plan.b, now) : now;
+  Object.assign(G, { p, id: f?.i ?? null, n: !!f?.n, a, b: f?.n ? Math.min(f.b, now) : b, plan: near, err: '' }); drawFact(); dlg.showModal();
+}
+function readFact() { const q = (n) => $(`[name=${n}]`, dlg); if (!q('fa')) return; G.a = fromInput(q('fa').value); G.b = q('still').checked ? null : fromInput(q('fb').value); }
+function drawFact() {
+  const max = toInput(Date.now()); const val = (ms) => (Number.isFinite(ms) ? toInput(ms) : '');
+  dlg.innerHTML = `<div class="form panel"><h2>${t('fTitle')}</h2><p>${esc(G.p.name)}. ${G.plan ? `${t('fPlanIs', { x: `${dateStr(kyiv(G.plan.a).date)}, ${span(G.plan.a, G.plan.b)}` })}` : ''}</p>
+${G.plan ? `<div class="seg" role="group" style="margin:18px 0">${[[0, 'fWas'], [1, 'fNo']].map(([v, l]) => `<button data-gn="${v}" aria-pressed="${!!v === G.n}">${t(l)}</button>`).join('')}</div>` : '<div style="height:18px"></div>'}
+${G.n ? '' : `<label class="field"><span>${t('fFrom')}</span><input type="datetime-local" name="fa" value="${val(G.a)}" max="${max}"></label><label class="field"><span>${t('fTo')}</span><input type="datetime-local" name="fb" value="${val(G.b)}" max="${max}"${G.b === null ? ' disabled' : ''}></label><label class="check"><input type="checkbox" name="still"${G.b === null ? ' checked' : ''}>${t('fStill')}</label>`}
+<p role="alert" class="err">${G.err ? t(G.err) : ''}</p><div class="actions"><button class="btn" data-g="save">${t('save')}</button><button class="btn sec" data-g="close">${t('cancel')}</button>${G.id ? `<button class="btn txt" data-g="del">${t('del')}</button>` : ''}</div></div>`;
+}
+function saveFact() {
+  readFact(); const now = Date.now(); const n = G.n && G.plan; const base = make(G.p.id, n ? G.plan.a : G.a, n ? G.plan.b : G.b, n); if (G.id) base.i = G.id;
+  const err = put(S.facts, base, now); if (err) { G.err = err; drawFact(); return; }
+  dlg.close(); markDone();
+}
+const factAct = (d) => {
+  if (d.g === 'close') dlg.close(); else if (d.g === 'save') saveFact(); else if (d.g === 'del') { touch(S.facts.find((x) => x.i === G.id), { x: 1 }); dlg.close(); save(); toast(t('fDeleted')); render(); autoSync(); } else if (d.gn) { readFact(); G.n = d.gn === '1'; G.err = ''; drawFact(); }
+};
+
 /* ---------- синхронізація ---------- */
-async function autoSync(loud) {
-  if (!S.sync) return;
-  try {
-    const r = await syncGist(S.sync, { places: S.places, del: S.del }); const changed = JSON.stringify(r.places) !== JSON.stringify(S.places);
-    S.places = r.places; S.del = r.del; Object.assign(S.sync, { gist: r.gist, at: Date.now(), err: null }); save(); if (changed) await refresh();
-  } catch (e) { S.sync.err = t('syncErr', { x: e.code === 'token' ? t('badToken') : e.code === 'key' ? t('noKey') : e.message }); save(); if (loud) toast(S.sync.err); }
-  if (ui.tab === 'places') render();
+const ERR = { login: 'cLogin', denied: 'cDenied', popup: 'cPopup', net: 'cNet', file: 'cFile', again: 'cAgain' };
+let syncing = null; let again = false;
+/** tapped — людина натиснула кнопку; інакше це фоновий обмін після зміни чи при запуску. */
+async function autoSync(tapped, changed = !tapped) {
+  if (changed) { S.dirty = true; save(); }
+  if (!S.cloud) return;
+  if (syncing) { again = true; return; }
+  const c = S.cloud; let news = false;
+  syncing = (async () => {
+    try {
+      const sig = () => JSON.stringify([S.places, S.facts, S.del]); const before = sig(); const r = await syncCloud(c, { places: S.places, del: S.del, facts: S.facts }, tapped);
+      if (sig() === before) { news = JSON.stringify([r.places, r.facts, r.del]) !== before; Object.assign(S, r); S.dirty = false; } else again = true; // поки йшов обмін, щось відмітили
+      Object.assign(c, { at: Date.now(), err: null }); if (tapped) toast(t('cDone'));
+    } catch (e) { c.err = !tapped && ['net', 'again'].includes(e.code) ? (c.err === 'cAgain' ? null : c.err ?? null) : ERR[e.code] ?? 'cNet'; if (tapped) toast(t(c.err)); }
+    save();
+  })();
+  await syncing; syncing = null;
+  if (S.cloud !== c) return;
+  if (news) await refresh(); else if (ui.tab === 'places' && !dlg.open) keep(); else if (tapped && ui.tab === 'now') render();
+  if (again) { again = false; autoSync(false); }
+}
+async function connect(kind) {
+  try { const c = await login(kind); if (!c) return; S.cloud = c; save(); render(); autoSync(true); } catch (e) { toast(t(ERR[e.code] ?? 'cNet')); }
+}
+function backup() {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([toFile(S)], { type: 'application/json' })), download: `svitlo-${kyiv().date}.json` }); const file = new File([toFile(S)], a.download, { type: 'application/json' });
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) navigator.share({ files: [file] }).catch(() => {}); else a.click();
+}
+async function restoreFile(file) {
+  const d = file && fromFile(await file.text()); if (!d) { toast(t('cBadFile')); return; }
+  Object.assign(S, restore(S, d)); save(); toast(t('cRestored')); await refresh(); autoSync();
 }
 function importLink(text) {
-  const d = unpackLink(text); if (!d || (!d.places.length && !d.sync)) return false;
+  const d = unpackLink(text); if (!d?.places.length) return false;
   const before = S.places.length; const m = mergePlaces({ places: S.places, del: {} }, { places: d.places, del: {} });
-  S.places = m.places; for (const p of d.places) delete S.del[p.id]; if (d.sync) S.sync = d.sync; save(); toast(t('imported', { n: S.places.length - before })); return true;
+  S.places = m.places; for (const p of d.places) delete S.del[p.id]; save(); toast(t('imported', { n: S.places.length - before })); return true;
 }
 async function checkMoves() { // раз на добу звіряє збережені адреси з довідником
   const today = kyiv().date; if (S.movedAt === today) return;
@@ -248,13 +346,15 @@ async function checkMoves() { // раз на добу звіряє збереж�
 }
 
 /* ---------- події ---------- */
+async function keep(sel) { const y = scrollY; const typed = $('[name=link]')?.value; await placesPage(); scrollTo(0, y); if (typed) $('[name=link]').value = typed; if (sel) $(sel)?.focus({ preventScroll: true }); }
 let toastT;
 function toast(s) { const el = $('#toast'); el.textContent = s; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3200); }
 const copy = async (s) => { try { await navigator.clipboard.writeText(s); toast(t('copied')); } catch { prompt(t('copyLink'), s); } };
 const ACT = {
-  add: () => openForm(), refresh: () => refresh(true), copylink: () => copy(packLink(S.places, S.sync)), sync: () => autoSync(true),
+  add: () => openForm(), refresh: () => refresh(true), copylink: () => copy(packLink(S.places)), sync: () => autoSync(true),
   read: () => { S.read = D[place().op].attention; save(); render(); },
-  syncoff: () => { S.sync = null; save(); render(); }, allrows: () => { ui.allRows = true; redrawTable(); },
+  syncoff: () => { logout(S.cloud); S.cloud = null; save(); render(); }, backup, allrows: () => { ui.allRows = true; if (S.statMode === 'fact') { const y = scrollY; render(); scrollTo(0, y); } else redrawTable(); },
+  factcsv: () => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([factCsv(factScreen())], { type: 'text/csv' })), download: 'svitlo-fact.csv' }); a.click(); },
   install: async () => { await ui.installer.prompt(); ui.installer = null; render(); },
   shareday: async () => { const p = place(); const c = ctx(p); if (await shareDay({ bits: c.bits(c.today), date: c.today, title: t('today'), queue: p.queue }) === 'saved') toast(t('saved')); },
   sharestats: async () => { const me = statRows(); if (me.rows.length && await shareStats({ me, queue: statTarget().queue }) === 'saved') toast(t('saved')); },
@@ -264,20 +364,27 @@ function redrawTable() { const h = $('#tbl h2'); $('#tbl').innerHTML = h.outerHT
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('button'); if (!b || b.closest('dialog')) return; const d = b.dataset;
   if (d.act) ACT[d.act]();
+  else if (d.cloud) connect(d.cloud);
+  else if (d.fact) mark(d.fact);
+  else if (d.fedit) { const f = S.facts.find((x) => x.i === d.fedit); openFact(S.places.find((x) => x.id === f.p), f, null); }
+  else if (d.fnew) { const [a, b] = d.fnew.split(':').map(Number); openFact(ui.tab === 'stats' ? S.places.find((x) => x.id === ui.factP) ?? place() : place(), null, { a, b }); }
+  else if (d.smode) { S.statMode = d.smode; ui.allRows = false; save(); render(); }
   else if (d.tab) { ui.tab = d.tab; history.replaceState(null, '', d.tab === 'now' ? location.pathname : `#${d.tab}`); scrollTo(0, 0); render(); if (d.tab === 'stats' && !D[statTarget().op]) refresh(); }
   else if (d.place) { S.active = d.place; ui.tab = 'now'; ui.statSel = null; history.replaceState(null, '', location.pathname); save(); render(); }
   else if (d.view) { S.view = d.view; save(); const x = scrollX; const y = scrollY; const sl = $('.stage .seg').scrollLeft; render(); $('.stage .seg').scrollLeft = sl; scrollTo(x, y); $(`[data-view=${d.view}]`).focus({ preventScroll: true }); }
   else if (d.period) { S.period = d.period; ui.allRows = false; save(); render(); }
   else if (d.sort) { ui.sort = { key: d.sort, dir: ui.sort.key === d.sort ? -ui.sort.dir : -1 }; redrawTable(); $(`[data-sort=${d.sort}]`).focus(); }
-  else if (d.set) { const [k, v] = d.set.split(':'); S[k] = v; if (k === 'lang') setLang(v); save(); render(); }
+  else if (d.set) { const [k, v] = d.set.split(':'); S[k] = v; if (k === 'lang') setLang(v); else ui.preview = null; save(); keep(`[data-set="${d.set}"]`); }
+  else if (d.th) { const [k, v] = d.th.split(':'); S[k] = v; ui.preview = k === 'dark' ? 'night' : 'day'; save(); keep(`[data-th="${d.th}"]`); }
   else if (d.edit) openForm(S.places.find((p) => p.id === d.edit));
-  else if (d.del) { const p = S.places.find((x) => x.id === d.del); if (confirm(t('delQ', { n: p.name }))) { S.places = S.places.filter((x) => x !== p); S.del[p.id] = Math.max(Date.now(), p.m); if (S.active === p.id) S.active = null; save(); render(); toast(t('deleted')); autoSync(); } }
+  else if (d.del) { const p = S.places.find((x) => x.id === d.del); const mine = live(S.facts, p.id); if (confirm(mine.length ? t('delQF', { n: p.name, k: mine.length }) : t('delQ', { n: p.name }))) { mine.forEach((f) => touch(f, { x: 1 })); S.places = S.places.filter((x) => x !== p); S.del[p.id] = Math.max(Date.now(), p.m); if (S.active === p.id) S.active = null; save(); render(); toast(t('deleted')); autoSync(); } }
   else if (d.seen) { const [k, day] = d.seen.split('|'); const m = /^(\w+)-(.+)$/.exec(k); S.seen[d.seen] = D[m[1]].days[day][m[2]]; save(); render(); }
-  else if (d.move) { const p = S.places.find((x) => x.id === d.move); Object.assign(p, S.moved[p.id], { m: Math.max(Date.now(), p.m + 1) }); delete S.moved[p.id]; save(); refresh(); autoSync(); }
+  else if (d.move) { const p = S.places.find((x) => x.id === d.move); p.h = [...(p.h ?? []), { d: kyiv().date, op: p.op, queue: p.queue }]; Object.assign(p, S.moved[p.id], { m: Math.max(Date.now(), p.m + 1) }); delete S.moved[p.id]; save(); refresh(); autoSync(); }
 });
 dlg.addEventListener('click', (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset; ev.preventDefault();
-  if (d.f === 'close') dlg.close(); else if (d.f === 'save') saveForm();
+  if (d.g || d.gn) factAct(d);
+  else if (d.f === 'close') dlg.close(); else if (d.f === 'save') saveForm();
   else if (d.f) { F.mode = d.f; F.queue = null; F.options = null; drawForm(); }
   else if (d.street) pickStreet(d.street); else if (d.house) pickHouse(d.house);
   else if (d.fop) { F.op = d.fop; F.queue = null; drawForm(); } else if (d.fq) { F.queue = d.fq; drawForm(); }
@@ -288,27 +395,28 @@ dlg.addEventListener('input', (ev) => {
   if (name === 'street') { clearTimeout(typing); typing = setTimeout(() => suggest(value), 90); }
   if (name === 'house') { F.house = ''; F.queue = null; F.options = null; drawHouses(value); drawFound(); }
 });
-dlg.addEventListener('change', (ev) => { if (ev.target.name === 'city') { F.city = ev.target.value; $('[name=street]', dlg).value = ''; suggest(''); } });
+dlg.addEventListener('change', (ev) => { if (ev.target.name === 'still') { const q = $('[name=fb]', dlg); q.disabled = ev.target.checked; if (!q.value) q.value = toInput(Date.now()); } if (ev.target.name === 'city') { F.city = ev.target.value; $('[name=street]', dlg).value = ''; suggest(''); } });
 dlg.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Enter' || ev.target.tagName !== 'INPUT') return; ev.preventDefault();
-  if (ev.target.name === 'street') $('#streets button', dlg)?.click(); else if (ev.target.name === 'house') $('#hchips button', dlg)?.click(); else if (F.queue) saveForm();
+  if (ev.target.name === 'fa' || ev.target.name === 'fb') saveFact(); else if (ev.target.name === 'street') $('#streets button', dlg)?.click(); else if (ev.target.name === 'house') $('#hchips button', dlg)?.click(); else if (F.queue) saveForm();
 });
-document.addEventListener('change', (ev) => { if (ev.target.id === 'statq') { ui.statSel = ev.target.value; ui.allRows = false; if (D[statTarget().op]?.history) render(); else refresh(); } });
+document.addEventListener('change', (ev) => { if (ev.target.id === 'restore') { restoreFile(ev.target.files[0]); ev.target.value = ''; }
+  if (ev.target.id === 'factp') { ui.factP = ev.target.value; ui.allRows = false; render(); } if (ev.target.id === 'statq') { ui.statSel = ev.target.value; ui.allRows = false; if (D[statTarget().op]?.history) render(); else refresh(); } });
 document.addEventListener('submit', (ev) => {
   const f = ev.target; ev.preventDefault();
   if (f.dataset.form === 'import') { if (importLink(f.link.value)) { render(); refresh(); autoSync(); } else toast(t('badLink')); }
-  if (f.dataset.form === 'sync') { S.sync = { token: f.token.value.trim(), key: newKey(), gist: null }; save(); autoSync(true); }
 });
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ui.installer = e; if (ui.tab === 'places') render(); });
 addEventListener('hashchange', () => { if (importLink(location.hash)) { history.replaceState(null, '', location.pathname); ui.tab = 'now'; refresh(); autoSync(); } });
 let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (ui.tab === 'stats') render(); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); autoSync(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); autoSync(false, false); } });
 setInterval(() => { if (!document.hidden && ui.tab === 'now' && !dlg.open && place()) { const y = scrollY; const sl = $('.stage .seg')?.scrollLeft; nowPage(); if (sl) $('.stage .seg').scrollLeft = sl; scrollTo(0, y); } }, 30000);
-setInterval(() => { if (!document.hidden) refresh(); }, 300000);
+setInterval(() => { if (!document.hidden) { refresh(); autoSync(false, false); } }, 300000);
 bindTips(document.body, $('#tip'));
 
 if (importLink(location.hash)) history.replaceState(null, '', location.pathname);
 render();
-refresh().then(() => { checkMoves(); autoSync(); });
+finishLogin().then((c) => { if (c) { S.cloud = c; ui.tab = 'places'; save(); render(); } return !!c; }).catch((e) => { ui.tab = 'places'; render(); toast(t(ERR[e.code] ?? 'cNet')); return false; })
+  .then((fresh) => refresh().then(() => { checkMoves(); autoSync(fresh, false); }));
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 export { S, kyivMs };

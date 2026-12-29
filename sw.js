@@ -1,7 +1,7 @@
 // Офлайн: оболонка з кешу, дані з мережі, а без мережі — останні збережені.
-const V = 'svitlo-1';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  ...['app', 'core', 'views', 'stats', 'i18n', 'addr', 'sync', 'share'].map((f) => `js/${f}.js`), 'js/qrcode.mjs',
+const V = 'svitlo-4';
+const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'css/app.css', 'css/themes.css',
+  ...['app', 'core', 'views', 'stats', 'i18n', 'addr', 'sync', 'share', 'themes', 'facts', 'factpage', 'cloud'].map((f) => `js/${f}.js`), 'js/qrcode.mjs',
   ...['fixel-display-latin-800', 'fixel-display-cyrillic-800', 'fixel-text-latin-400', 'fixel-text-cyrillic-400', 'fixel-text-latin-600', 'fixel-text-cyrillic-600'].map((f) => `fonts/${f}-normal.woff2`),
   'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
@@ -10,6 +10,7 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET') return;
   const own = u.origin === location.origin; const data = u.hostname === 'raw.githubusercontent.com' || (own && u.pathname.includes('/data/'));
   if (!own && !data) return;
+  if (own && u.search && e.request.mode === 'navigate') { e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit ?? fetch(e.request))); return; } // повернення зі входу: код не кешуємо
   const save = async (res) => { if (res.ok) (await caches.open(V)).put(e.request, res.clone()); return res; };
   if (data) e.respondWith(fetch(e.request).then(save).catch(async () => (await caches.match(e.request)) ?? Response.error()));
   else {
