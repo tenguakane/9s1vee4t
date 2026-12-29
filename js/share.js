@@ -47,7 +47,7 @@ export async function shareStats({ me, queue }) {
   x.font = '800 200px "Fixel Display"'; x.fillText(`${num(me.total)} ${t('hour')}`, 68, 310);
   x.font = '600 46px "Fixel Text"'; x.fillText(`${t('kTotal')}, ${num((me.total / n / 24) * 100, 0)} %`, 80, 404);
   const max = Math.max(8, ...r.map((v) => v.hours)); const y0 = 1010; const h = 540; const bw = (W - 160) / n;
-  const g = x.createLinearGradient(0, y0, 0, y0 - h); g.addColorStop(0, css('--g1')); g.addColorStop(0.55, css('--g2')); g.addColorStop(1, css('--g3'));
+  const g = x.createLinearGradient(80, 0, W - 80, 0); g.addColorStop(0, css('--g1')); g.addColorStop(0.55, css('--g2')); g.addColorStop(1, css('--g3'));
   const panel = css('--page'); x.fillStyle = panel; x.globalAlpha = 0.86; x.beginPath(); x.roundRect(48, y0 - h - 40, W - 96, h + 118, 36); x.fill(); x.globalAlpha = 1;
   r.forEach((v, i) => {
     const bh = (v.hours / max) * h; const w = Math.max(3, bw * 0.78); const px = 80 + i * bw;

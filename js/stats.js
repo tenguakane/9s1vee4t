@@ -24,9 +24,9 @@ export function compute(history, queue, queues, today, period) {
   return { dates, me, avgByDay, rank };
 }
 
-/* Градієнт прив'язано до шкали, а не до стовпчика: колір повторює висоту. */
-export const heatDefs = (id, y0, y1) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y0}" y2="${y1}"><stop offset="0" style="stop-color:var(--g1)"/><stop offset=".55" style="stop-color:var(--g2)"/><stop offset="1" style="stop-color:var(--g3)"/></linearGradient>`;
-export const lightDefs = (id, y0, y1) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y0}" y2="${y1}"><stop offset="0" style="stop-color:var(--gain)"/><stop offset="1" style="stop-color:var(--lit)"/></linearGradient>`;
+/* Градієнт іде зліва направо через увесь графік. */
+export const heatDefs = (id, x0, x1) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x0}" x2="${x1}" y1="0" y2="0"><stop offset="0" style="stop-color:var(--g1)"/><stop offset=".55" style="stop-color:var(--g2)"/><stop offset="1" style="stop-color:var(--g3)"/></linearGradient>`;
+export const lightDefs = (id, x0, x1) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x0}" x2="${x1}" y1="0" y2="0"><stop offset="0" style="stop-color:var(--gain)"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--gain) 68%,var(--lit))"/></linearGradient>`;
 /** Плавна лінія через точки без «викидів» за їхні межі. */
 export function smooth(p) {
   if (p.length < 3) return p.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
@@ -62,7 +62,7 @@ function daily(c, W) {
   const line = `<path class="halo" d="${path}"/><path class="avg" d="${path}"/>`;
   const ti = rows.indexOf(top); const peak = top.hours ? `<text class="peak" x="${Math.min(W - 4, Math.max(f.L + 20, f.x(ti) + f.bw / 2))}" y="${f.y(top.hours) - 8}" text-anchor="${ti === rows.length - 1 ? 'end' : 'middle'}">${num(top.hours)} ${t('hour')}</text>` : '';
   const hits = rows.map((r, i) => `<rect class="hit" x="${f.x(i)}" y="26" width="${f.bw}" height="${f.H - 52}" rx="6" data-tip="${esc(`<b>${wd(weekday(r.date))}, ${dateStr(r.date)}</b><br>${r.hours ? hrs(r.hours) : t('noOff')}<br>${t('lgAvg')}: ${num(c.avgByDay[r.date])} ${t('hour')}`)}"/>`).join('');
-  return `<svg viewBox="0 0 ${W} 260" role="img" aria-label="${t('hDaily')}"><defs>${heatDefs('gDay', f.y(0), f.y(max))}</defs>${f.grid}${bars}${line}${peak}${hits}${xlabels(rows, f)}</svg>`;
+  return `<svg viewBox="0 0 ${W} 260" role="img" aria-label="${t('hDaily')}"><defs>${heatDefs('gDay', f.L, W)}</defs>${f.grid}${bars}${line}${peak}${hits}${xlabels(rows, f)}</svg>`;
 }
 function plan(c, W) {
   const rows = c.me.rows.filter((r) => r.delta != null); if (!rows.some((r) => r.delta)) return null;
@@ -70,7 +70,7 @@ function plan(c, W) {
   const f = frame(rows.length, W, 220, m, -m, m > 6 ? m / 2 : 2); const w = Math.min(44, f.bw - (f.bw > 8 ? Math.max(2, f.bw * 0.22) : 1));
   const bars = rows.map((r, i) => (r.delta ? `<path class="b" style="--i:${i}" fill="url(#${r.delta > 0 ? 'gPlus' : 'gMinus'})" d="${barPath(f.x(i) + (f.bw - w) / 2, w, f.y(0), f.y(r.delta))}"/>` : '')).join('');
   const hits = rows.map((r, i) => `<rect class="hit" x="${f.x(i)}" y="26" width="${f.bw}" height="${f.H - 52}" rx="6" data-tip="${esc(`<b>${dateStr(r.date)}</b><br>${r.delta > 0 ? '+' : r.delta < 0 ? '−' : ''}${hrs(Math.abs(r.delta))}<br>${t('thVer')}: ${r.u}`)}"/>`).join('');
-  return `<svg viewBox="0 0 ${W} 220" role="img" aria-label="${t('hPlan')}"><defs>${heatDefs('gPlus', f.y(0), f.y(m))}${lightDefs('gMinus', f.y(0), f.y(-m))}</defs>${f.grid}<path d="M${f.L} ${f.y(0)}H${W}" stroke="var(--mute)" stroke-width="1.5"/>${bars}${hits}${xlabels(rows, f)}</svg>`;
+  return `<svg viewBox="0 0 ${W} 220" role="img" aria-label="${t('hPlan')}"><defs>${heatDefs('gPlus', f.L, W)}${lightDefs('gMinus', f.L, W)}</defs>${f.grid}<path d="M${f.L} ${f.y(0)}H${W}" stroke="var(--mute)" stroke-width="1.5"/>${bars}${hits}${xlabels(rows, f)}</svg>`;
 }
 
 const COLS = [['date', 'thDate'], ['hours', 'thHours'], ['count', 'thCount'], ['longest', 'thLong'], ['u', 'thVer'], ['delta', 'thDelta']];
@@ -99,7 +99,7 @@ export function statsPage({ head = '', history, place, options, sel, queues, op,
   m.heat.forEach((r, w) => r.forEach((v, h) => { if (v != null && v > top.v) top = { v, w, h }; }));
   const hourAvg = Array.from({ length: 24 }, (_, h) => { const v = m.heat.map((r) => r[h]).filter((x) => x != null); return v.reduce((a, b) => a + b, 0) / (v.length || 1); }); const wm = Math.max(0.1, ...hourAvg);
   const pts = hourAvg.map((v, h) => [h * 10 + 5, 56 - (v / wm) * 46]); const curve = smooth([[0, pts[0][1]], ...pts, [240, pts[23][1]]]);
-  const wave = `<div class="wave"><span></span><svg viewBox="0 0 240 58" preserveAspectRatio="none" role="img" aria-label="${t('waveSub')}"><defs>${heatDefs('gWave', 56, 10)}<linearGradient id="gFade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient><mask id="mWave"><rect width="240" height="58" fill="url(#gFade)"/></mask></defs><path d="${curve}V58H0Z" fill="url(#gWave)" mask="url(#mWave)"/><path d="${curve}" fill="none" stroke="url(#gWave)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>${hourAvg.map((v, h) => `<rect class="hit" x="${h * 10}" y="0" width="10" height="58" data-tip="${esc(`<b>${h}:00–${h + 1}:00</b><br>${num(v * 100, 0)} %`)}"/>`).join('')}</svg></div>`;
+  const wave = `<div class="wave"><span></span><svg viewBox="0 0 240 58" preserveAspectRatio="none" role="img" aria-label="${t('waveSub')}"><defs>${heatDefs('gWave', 0, 240)}<linearGradient id="gFade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient><mask id="mWave"><rect width="240" height="58" fill="url(#gFade)"/></mask></defs><path d="${curve}V58H0Z" fill="url(#gWave)" mask="url(#mWave)"/><path d="${curve}" fill="none" stroke="url(#gWave)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>${hourAvg.map((v, h) => `<rect class="hit" x="${h * 10}" y="0" width="10" height="58" data-tip="${esc(`<b>${h}:00–${h + 1}:00</b><br>${num(v * 100, 0)} %`)}"/>`).join('')}</svg></div>`;
   const heat = `${wave}<div class="heat"><span></span>${Array.from({ length: 24 }, (_, h) => `<span class="hh num">${h % 3 ? '' : h}</span>`).join('')}${m.heat.map((r, w) => `<span>${wd(w)}</span>${r.map((v, h) => `<i${w === top.w && h === top.h && top.v > 0 ? ' class="max"' : ''} style="--v:${(v ?? 0).toFixed(2)}" data-tip="${esc(`<b>${wd(w)}, ${h}:00–${h + 1}:00</b><br>${v == null ? '' : `${num(v * 100, 0)} %`}`)}"></i>`).join('')}`).join('')}</div>
 <div class="ramp num">0 %<i></i>100 %</div>`;
   const maxR = c.rank[0].avg || 1; const pos = c.rank.findIndex((r) => r.q === queue) + 1;

@@ -1,6 +1,6 @@
 import { OPS, addDays, hhmm, hoursOff, kyiv, kyivMs, mergeSources, parseGpv, parseHistory, parseSlots, timeline } from './core.js';
 import { dateStr, dur, lang, setLang, t } from './i18n.js';
-import { VIEWS, bindTips, esc, offText } from './views.js';
+import { VIEWS, bindTips, esc, offText, strip } from './views.js';
 import { compute, csv, statsPage, table } from './stats.js';
 import { addrIndex, cityStreets, findHouses, findStreets, recheck, streetHouses } from './addr.js';
 import { fromFile, mergePlaces, packLink, restore, toFile, unpackLink } from './sync.js';
@@ -8,6 +8,7 @@ import { available, finishLogin, login, logout, needsTap, preloadGoogle, syncClo
 import { shareDay, shareStats } from './share.js';
 import { compare, cleanFact, fromInput, live, make, ongoing, planned, put, stateNow, toInput, touch } from './facts.js';
 import { factBox, factCsv, factPage, modeSwitch, span } from './factpage.js';
+import { PAIRS, applyColors, far, okColor, themeColors } from './colors.js';
 import { DARK, LIGHT, sample } from './themes.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -15,11 +16,12 @@ const main = $('#main'); const dlg = $('#dialog');
 
 /* ---------- стан на пристрої ---------- */
 const KEY = 'svitlo.v1';
-const S = { places: [], del: {}, active: null, view: 'house', lang: navigator.language?.startsWith('ru') ? 'ru' : 'uk', theme: 'auto', light: 'sun', dark: 'night', period: '30', cloud: null, dirty: false, seen: {}, moved: {}, facts: [], statMode: 'plan' };
+const S = { places: [], del: {}, active: null, view: 'house', lang: navigator.language?.startsWith('ru') ? 'ru' : 'uk', theme: 'auto', light: 'sun', dark: 'night', colors: null, period: '30', cloud: null, dirty: false, seen: {}, moved: {}, facts: [], statMode: 'plan' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* приватний режим */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* приватний режим */ } };
 const ui = { tab: ['stats', 'places'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'now', statSel: null, sort: { key: 'date', dir: -1 }, allRows: false, installer: null, busy: false, wake: true };
 delete S.sync;
+if (S.colors && !(okColor(S.colors.lit) && okColor(S.colors.dark))) S.colors = null;
 S.facts = S.facts.map(cleanFact).filter(Boolean);
 if (!LIGHT[S.light]) S.light = 'sun';
 if (!DARK[S.dark]) S.dark = 'night';
@@ -112,6 +114,7 @@ function chrome(power) {
   const look = ui.preview ?? (S.theme === 'dark' || (S.theme === 'auto' && power === 'off') ? 'night' : 'day');
   const theme = look === 'night' ? S.dark : S.light;
   Object.assign(document.documentElement.dataset, { look, theme }); if (S.last !== `${look}:${theme}` && !ui.preview) { S.last = `${look}:${theme}`; save(); } document.body.dataset.power = power;
+  applyColors(S.colors);
   $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--sky').trim();
   document.title = t('app');
   $('#tabs').style.setProperty('--at', ['now', 'stats', 'places'].indexOf(ui.tab));
@@ -188,6 +191,12 @@ function cloudBox() {
   const at = c.at ? new Date(c.at).toLocaleString(S.lang === 'ru' ? 'ru-RU' : 'uk-UA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : t('never'); const err = c.err ?? (needsTap(c) && S.dirty ? 'cAgain' : null);
   return `<p>${t('cOn', { x: cloudName(c.kind), t: at })}</p>${err ? `<p role="alert"><b>${t(err)}</b></p>` : ''}<div class="actions">${err === 'cLogin' ? `<button class="btn" data-cloud="${c.kind}">${t('cLoginTo', { x: cloudName(c.kind) })}</button>` : `<button class="btn sec" data-act="sync">${t('syncNow')}</button>`}<button class="btn txt" data-act="syncoff">${t('cOff')}</button></div><p class="mute small">${t('cOffNote')}</p>`;
 }
+function colorBox() {
+  const c = S.colors ?? themeColors(); const p = place(); const bits = (p && D[p.op]?.days[kyiv().date]?.[p.queue]) || ''; const demo = /01|10/.test(bits) ? bits : '000000000000111111110000000000001111111100000000';
+  return `<h2>${t('colH')}</h2><p>${t('colHelp')}</p><div class="pairs" role="group">${PAIRS.map(([a, b], i) => `<button data-pair="${a}:${b}" aria-label="${t('colPair', { n: i + 1 })}" aria-pressed="${S.colors?.lit === a && S.colors?.dark === b}" style="background:linear-gradient(115deg,${a} 50%,${b} 50%)"></button>`).join('')}</div>
+<div class="picks"><label class="pick"><input type="color" name="lit" value="${c.lit}">${t('lgOn')}</label><label class="pick"><input type="color" name="dark" value="${c.dark}">${t('isOff')}</label>${S.colors ? `<button class="btn txt" data-act="colreset">${t('colReset')}</button>` : ''}</div>
+<div class="cprev">${strip(demo, t('today'))}<p id="colwarn" role="status" class="small" style="margin-top:8px">${S.colors && far(c.lit, c.dark) < 0.18 ? t('colClose') : ''}</p></div>`;
+}
 async function placesPage() {
   const p = place(); chrome(p && D[p.op] ? status(ctx(p)).power : 'on');
   if (available.google) preloadGoogle().catch(() => {});
@@ -206,6 +215,7 @@ async function placesPage() {
 <section id="cloud"><h2>${t('cTitle')}</h2>${cloudBox()}<div class="copy"><p class="small">${t('cCopy')}</p><div class="actions"><button class="btn txt" data-act="backup">${t('cBackup')}</button><label class="btn txt" tabindex="0">${t('cRestore')}<input type="file" id="restore" accept=".json,application/json" hidden></label></div></div></section>
 <section><h2>${t('calendar')}</h2><p>${t('calHelp')}</p>${p ? (pages ? `<div class="actions"><a class="btn sec" href="${web}">${t('calApple')}</a><a class="btn sec" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(web)}" target="_blank" rel="noopener">${t('calGoogle')}</a></div><p class="mute small">${esc(p.name)}, ${t('queueShort', { q: p.queue })}. ${t('calLag')}</p>` : `<p class="mute">${t('calPages')}</p>`) : ''}</section>
 <section><h2>${t('install')}</h2>${ui.installer ? `<button class="btn" data-act="install">${t('installB')}</button>` : `<p>${t('installAnd')}</p><p>${t('installIos')}</p>`}</section>
+<section class="wide" id="colors">${colorBox()}</section>
 <section class="wide" id="look"><h2>${t('look')}</h2>${seg('theme', S.theme, [['auto', t('thAuto')], ['light', t('thLight')], ['dark', t('thDark')]])}<p class="mute small">${t('thHelp')}</p>
 ${S.theme !== 'light' ? `<h3>${t('darkOnes')}</h3>${swatches('dark', DARK)}` : ''}${S.theme !== 'dark' ? `<h3>${t('lightOnes')}</h3>${swatches('light', LIGHT)}` : ''}<h3>${t('lang')}</h3>${seg('lang', S.lang, [['uk', 'Українська'], ['ru', 'Русский']])}</section>
 <section><h2>${t('about')}</h2><p>${t('aboutText', { a: a('https://github.com/uapowerguardkit/outage-data-ua', 'outage-data-ua'), b: a('https://github.com/termit-uanic/wattlo-data', 'wattlo-data'), e: a('https://github.com/AlexSoft132/outage-data', 'outage-data'), c: a('https://svitlobot.in.ua', 'Світлобот (CC BY 4.0)'), d: a('https://github.com/vkardin/koly', 'Koly') })}</p><div class="actions"><a href="${OPS.dtek.site}" target="_blank" rel="noopener">${t('opDtek')}</a><a href="${OPS.cek.site}" target="_blank" rel="noopener">${t('opCek')}</a></div></section>
@@ -354,6 +364,7 @@ const copy = async (s) => { try { await navigator.clipboard.writeText(s); toast(
 const ACT = {
   add: () => openForm(), refresh: () => refresh(true), copylink: () => copy(packLink(S.places)), sync: () => autoSync(true),
   read: () => { S.read = D[place().op].attention; save(); render(); },
+  colreset: () => { S.colors = null; save(); applyColors(null); keep('[name=lit]'); },
   syncoff: () => { logout(S.cloud); S.cloud = null; save(); render(); }, backup, allrows: () => { ui.allRows = true; if (S.statMode === 'fact') { const y = scrollY; render(); scrollTo(0, y); } else redrawTable(); },
   factcsv: () => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([factCsv(factScreen())], { type: 'text/csv' })), download: 'svitlo-fact.csv' }); a.click(); },
   install: async () => { await ui.installer.prompt(); ui.installer = null; render(); },
@@ -376,6 +387,7 @@ document.addEventListener('click', (ev) => {
   else if (d.period) { S.period = d.period; ui.allRows = false; save(); render(); }
   else if (d.sort) { ui.sort = { key: d.sort, dir: ui.sort.key === d.sort ? -ui.sort.dir : -1 }; redrawTable(); $(`[data-sort=${d.sort}]`).focus(); }
   else if (d.set) { const [k, v] = d.set.split(':'); S[k] = v; if (k === 'lang') setLang(v); else ui.preview = null; save(); keep(`[data-set="${d.set}"]`); }
+  else if (d.pair) { const [lit, dark] = d.pair.split(':'); S.colors = { lit, dark }; save(); keep(`[data-pair="${d.pair}"]`); }
   else if (d.th) { const [k, v] = d.th.split(':'); S[k] = v; ui.preview = k === 'dark' ? 'night' : 'day'; save(); keep(`[data-th="${d.th}"]`); }
   else if (d.edit) openForm(S.places.find((p) => p.id === d.edit));
   else if (d.del) { const p = S.places.find((x) => x.id === d.del); const mine = live(S.facts, p.id); if (confirm(mine.length ? t('delQF', { n: p.name, k: mine.length }) : t('delQ', { n: p.name }))) { mine.forEach((f) => touch(f, { x: 1 })); S.places = S.places.filter((x) => x !== p); S.del[p.id] = Math.max(Date.now(), p.m); if (S.active === p.id) S.active = null; save(); render(); toast(t('deleted')); autoSync(); } }
@@ -401,8 +413,15 @@ dlg.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Enter' || ev.target.tagName !== 'INPUT') return; ev.preventDefault();
   if (ev.target.name === 'fa' || ev.target.name === 'fb') saveFact(); else if (ev.target.name === 'street') $('#streets button', dlg)?.click(); else if (ev.target.name === 'house') $('#hchips button', dlg)?.click(); else if (F.queue) saveForm();
 });
-document.addEventListener('change', (ev) => { if (ev.target.id === 'restore') { restoreFile(ev.target.files[0]); ev.target.value = ''; }
+document.addEventListener('change', (ev) => { if (ev.target.type === 'color') { save(); keep(`[name=${ev.target.name}]`); }
+  if (ev.target.id === 'restore') { restoreFile(ev.target.files[0]); ev.target.value = ''; }
   if (ev.target.id === 'factp') { ui.factP = ev.target.value; ui.allRows = false; render(); } if (ev.target.id === 'statq') { ui.statSel = ev.target.value; ui.allRows = false; if (D[statTarget().op]?.history) render(); else refresh(); } });
+// поки відкрита палітра, фарбуємо наживо, а сторінку не перемальовуємо
+document.addEventListener('input', (ev) => {
+  if (ev.target.type !== 'color') return;
+  S.colors = { ...(S.colors ?? themeColors()), [ev.target.name]: ev.target.value.toLowerCase() }; applyColors(S.colors);
+  $('#colwarn').textContent = far(S.colors.lit, S.colors.dark) < 0.18 ? t('colClose') : '';
+});
 document.addEventListener('submit', (ev) => {
   const f = ev.target; ev.preventDefault();
   if (f.dataset.form === 'import') { if (importLink(f.link.value)) { render(); refresh(); autoSync(); } else toast(t('badLink')); }

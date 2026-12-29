@@ -2,7 +2,7 @@
 import { addDays, hhmm, kyiv, kyivMs, weekday } from './core.js';
 import { ON_TIME, compare, summary } from './facts.js';
 import { dateStr, dur, num, t, wd } from './i18n.js';
-import { barPath, frame, xticks } from './stats.js';
+import { barPath, frame, lightDefs, xticks } from './stats.js';
 import { esc } from './views.js';
 
 const tm = (ms) => hhmm(kyiv(ms).min);
@@ -49,7 +49,7 @@ function shifts(events, W) {
   const top = Math.max(...rows.flatMap((e) => [Math.abs(e.start), Math.abs(e.end ?? 0)])); const m = [10, 20, 30, 60, 90, 120, 180, 240, 360, 480, 720].find((x) => x >= top) ?? Math.ceil(top / 120) * 120;
   const f = frame(rows.length, W, 220, m, -m, m / 2); const w = Math.min(22, Math.max(2, (f.bw - 6) / 2)); const clamp = (v) => f.y(v);
   const bars = rows.map((e, i) => { const mid = f.x(i) + f.bw / 2; return `${e.start ? `<path class="b" style="--i:${i}" fill="url(#gA)" d="${barPath(mid - w - 1, w, f.y(0), clamp(e.start))}"/>` : ''}${e.end ? `<path class="b" style="--i:${i}" fill="url(#gB)" d="${barPath(mid + 1, w, f.y(0), clamp(e.end))}"/>` : ''}<rect class="hit" x="${f.x(i)}" y="26" width="${f.bw}" height="168" rx="6" data-tip="${esc(`<b>${dateStr(kyiv(e.plan.a).date)}, ${span(e.plan.a, e.plan.b)}</b><br>${t('fLgStart')}: ${shift(e.start)}${e.end == null ? '' : `<br>${t('fLgEnd')}: ${shift(e.end)}`}`)}"/>`; }).join('');
-  return `<section><h2>${t('fShiftH')}</h2><p class="mute">${t('fShiftSub')}</p><div class="legend"><span><i style="background:var(--g1)"></i>${t('fLgStart')}</span><span><i style="background:var(--gain)"></i>${t('fLgEnd')}</span></div><div class="chart"><svg viewBox="0 0 ${W} 220" role="img" aria-label="${t('fShiftH')}"><defs><linearGradient id="gA" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--g2)"/><stop offset="1" style="stop-color:var(--g1)"/></linearGradient><linearGradient id="gB" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--lit)"/><stop offset="1" style="stop-color:var(--gain)"/></linearGradient></defs>${f.grid}<path d="M${f.L} ${f.y(0)}H${W}" stroke="var(--mute)" stroke-width="1.5"/>${bars}${xticks(rows.map((e) => kyiv(e.plan.a).date), f)}</svg></div></section>`;
+  return `<section><h2>${t('fShiftH')}</h2><p class="mute">${t('fShiftSub')}</p><div class="legend"><span><i style="background:var(--g1)"></i>${t('fLgStart')}</span><span><i style="background:var(--gain)"></i>${t('fLgEnd')}</span></div><div class="chart"><svg viewBox="0 0 ${W} 220" role="img" aria-label="${t('fShiftH')}"><defs><linearGradient id="gA" gradientUnits="userSpaceOnUse" x1="${f.L}" x2="${W}" y1="0" y2="0"><stop offset="0" style="stop-color:var(--g1)"/><stop offset="1" style="stop-color:var(--g2)"/></linearGradient>${lightDefs('gB', f.L, W)}</defs>${f.grid}<path d="M${f.L} ${f.y(0)}H${W}" stroke="var(--mute)" stroke-width="1.5"/>${bars}${xticks(rows.map((e) => kyiv(e.plan.a).date), f)}</svg></div></section>`;
 }
 export function modeSwitch(mode) {
   return `<div class="seg" role="group">${[['plan', 'mPlan'], ['fact', 'mFact']].map(([k, l]) => `<button data-smode="${k}" aria-pressed="${k === mode}">${t(l)}</button>`).join('')}</div>`;

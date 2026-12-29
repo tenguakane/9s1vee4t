@@ -57,7 +57,7 @@ a{color:inherit;text-underline-offset:3px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:12px;font-size:15px}
 .legend i{display:inline-block;width:14px;height:14px;border-radius:2px;margin-right:7px;vertical-align:-2px}
 .k-on{background:var(--lit);box-shadow:inset 0 0 0 1.5px var(--lit-frame)} .k-off{background:var(--dark);box-shadow:inset 0 0 0 1.5px var(--dark-frame)}
-.k-scale{background:linear-gradient(0deg,var(--g1),var(--g2),var(--g3))}.k-gain{background:var(--gain)}.legend .k-clean{border-radius:50%;background:var(--lit);box-shadow:inset 0 0 0 1.2px var(--lit-frame)}
+.k-scale{background:linear-gradient(90deg,var(--g1),var(--g2),var(--g3))}.k-gain{background:var(--gain)}.legend .k-clean{border-radius:50%;background:var(--lit);box-shadow:inset 0 0 0 1.2px var(--lit-frame)}
 .k-maybe{background:repeating-linear-gradient(45deg,var(--dark) 0 3px,var(--lit) 3px 6px)}
 
 /* вікна */
@@ -80,7 +80,7 @@ a{color:inherit;text-underline-offset:3px}
 .dcol{position:relative;height:624px;border-radius:12px;overflow:hidden;background:var(--empty);color:var(--ink)}
 .dcol .b{position:absolute;left:0;right:0;padding:5px 12px;font-weight:600;overflow:hidden;line-height:1.25;border-top:2px solid var(--sky)}
 .dcol .b:first-child{border-top:0}
-.dcol .b1{background:linear-gradient(180deg,var(--dark2),var(--dark));color:var(--dark-ink)} .dcol .b0{background:linear-gradient(180deg,var(--lit2),var(--lit));color:var(--lit-ink)} .dcol .b2{background:var(--maybe);color:var(--maybe-ink)}
+.dcol .b1{background:linear-gradient(90deg,var(--dark2),var(--dark));color:var(--dark-ink)} .dcol .b0{background:linear-gradient(90deg,var(--lit2),var(--lit));color:var(--lit-ink)} .dcol .b2{background:var(--maybe);color:var(--maybe-ink)}
 .dcol .b small{display:block;font-weight:400;font-size:15px}
 .dcol .none{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:16px}
 .now-line{position:absolute;left:0;right:0;height:0;border-top:3px solid var(--now);box-shadow:0 1px 0 var(--dark-ink),0 -4px 0 var(--dark-ink);z-index:2}
@@ -91,9 +91,9 @@ a{color:inherit;text-underline-offset:3px}
 .rows .lab{font-weight:600;white-space:nowrap;max-width:34vw;overflow:hidden;text-overflow:ellipsis}
 .rows .lab span{font-weight:400;opacity:.8}
 .rows .val{text-align:right;white-space:nowrap}
-.strip{position:relative;height:26px;border-radius:7px;background:linear-gradient(180deg,var(--lit2),var(--lit) 70%);overflow:hidden;cursor:crosshair}
+.strip{position:relative;height:26px;border-radius:7px;background:linear-gradient(90deg,var(--lit2),var(--lit));overflow:hidden;cursor:crosshair}
 .strip.nil{background:none;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,currentColor 35%,transparent)}
-.strip i{position:absolute;top:0;bottom:0;background:linear-gradient(180deg,var(--dark2),var(--dark))}
+.strip i{position:absolute;top:0;bottom:0;background:linear-gradient(90deg,var(--dark2),var(--dark))}
 .strip i.m{background:repeating-linear-gradient(45deg,var(--dark) 0 4px,var(--lit) 4px 8px)}
 .strip u{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--now);box-shadow:0 0 0 1px var(--now-edge)}
 :root[data-look="night"] .strip{box-shadow:inset 0 0 0 1px var(--dark-frame)}
@@ -210,6 +210,15 @@ table.left th:first-child,table.left td:first-child{padding-left:0}
 .th[aria-pressed=true] .pic{box-shadow:0 0 0 3px var(--tp),0 0 0 6px var(--ti)}
 .themes{--tp:var(--page);--ti:var(--ink)}
 .th[aria-pressed=true] span+span::before{content:"✓"}
+
+/* власні кольори світла */
+.pairs{display:flex;flex-wrap:wrap;gap:10px}
+.pairs button{width:58px;height:44px;border:0;padding:0;border-radius:12px;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 40%,transparent)}
+.pairs button[aria-pressed=true]{box-shadow:0 0 0 3px var(--page),0 0 0 6px var(--ink)}
+.picks{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center}
+.pick{display:flex;align-items:center;gap:12px;font-weight:600;cursor:pointer}
+.pick input{width:60px;height:46px;padding:4px;border:1.5px solid var(--mute);border-radius:12px;background:var(--field);cursor:pointer}
+.cprev{max-width:560px}.cprev .strip{height:34px}
 
 /* форма */
 dialog{border:0;padding:0;background:var(--page);color:var(--ink);width:min(560px,100%);max-height:min(860px,100dvh);border-radius:8px;overflow:auto}

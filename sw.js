@@ -1,7 +1,7 @@
 // Офлайн: оболонка з кешу, дані з мережі, а без мережі — останні збережені.
-const V = 'svitlo-5';
+const V = 'svitlo-6';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'css/app.css', 'css/themes.css',
-  ...['app', 'core', 'views', 'stats', 'i18n', 'addr', 'sync', 'share', 'themes', 'facts', 'factpage', 'cloud'].map((f) => `js/${f}.js`), 'js/qrcode.mjs',
+  ...['app', 'core', 'views', 'stats', 'i18n', 'addr', 'sync', 'share', 'themes', 'colors', 'facts', 'factpage', 'cloud'].map((f) => `js/${f}.js`), 'js/qrcode.mjs',
   ...['fixel-display-latin-800', 'fixel-display-cyrillic-800', 'fixel-text-latin-400', 'fixel-text-cyrillic-400', 'fixel-text-latin-600', 'fixel-text-cyrillic-600'].map((f) => `fonts/${f}-normal.woff2`),
   'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
