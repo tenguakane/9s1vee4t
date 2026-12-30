@@ -25,8 +25,6 @@ export function compute(history, queue, queues, today, period) {
 }
 
 /* Уся статистика говорить двома кольорами застосунку: світло є — --lit, немає — штриховка. */
-export const lightDef = (id, color = 'var(--lit)', from = 'var(--lit2)') => `<linearGradient id="${id}"><stop offset="0" style="stop-color:${from}"/><stop offset="1" style="stop-color:${color}"/></linearGradient>`;
-export const gainDef = (id) => lightDef(id, 'var(--gain)', 'var(--gain2)');
 /** Плавна лінія через точки без «викидів» за їхні межі. */
 export function smooth(p) {
   if (p.length < 3) return p.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
@@ -48,26 +46,30 @@ function xlabels(rows, f) {
   return rows.map((r, i) => ((rows.length - 1 - i) % k ? '' : `<text x="${i === rows.length - 1 && f.bw < 50 ? f.W : f.x(i) + f.bw / 2}" y="${f.H - 4}" text-anchor="${i === rows.length - 1 && f.bw < 50 ? 'end' : 'middle'}">${rows.length <= 8 ? `${wd(weekday(r.date))} ${+r.date.slice(8)}` : short(r.date).replace('.', '')}</text>`)).join('');
 }
 export const barPath = (x, w, y0, y1) => { // заокруглений лише «живий» кінець
-  const h = Math.abs(y0 - y1); const r = Math.min(2, w / 2, h); const s = y1 < y0 ? 1 : -1;
+  const h = Math.abs(y0 - y1); const r = Math.min(5, w * 0.3, h); const s = y1 < y0 ? 1 : -1;
   return `M${x} ${y0}V${y1 + s * r}Q${x} ${y1} ${x + r} ${y1}H${x + w - r}Q${x + w} ${y1} ${x + w} ${y1 + s * r}V${y0}Z`;
 };
 
+/** Стовпчик із власним заокругленням згори (t) і знизу (b). */
+const column = (x, w, y1, y0, t, b) => `M${x} ${y0 - b}V${y1 + t}Q${x} ${y1} ${x + t} ${y1}H${x + w - t}Q${x + w} ${y1} ${x + w} ${y1 + t}V${y0 - b}Q${x + w} ${y0} ${x + w - b} ${y0}H${x + b}Q${x} ${y0} ${x} ${y0 - b}Z`;
 function daily(c, W) { // стовпчик — уся доба: знизу темрява, над нею світло
   const rows = c.me.rows; const f = frame(rows.length, W, 270, 24, 0, 6); const gap = f.bw > 8 ? Math.max(2, f.bw * 0.22) : 1; const w = Math.min(44, f.bw - gap); const X = (i) => f.x(i) + (f.bw - w) / 2;
   const top = rows.reduce((a, r) => (r.hours > a.hours ? r : a), rows[0]); const ti = rows.indexOf(top);
-  const bars = rows.map((r, i) => `<path fill="url(#gLit)" d="${barPath(X(i), w, f.y(0), f.y(24))}"/>${r.hours ? `<path class="b" style="--i:${i}" fill="url(#gOff)" d="${r.hours >= 24 ? barPath(X(i), w, f.y(0), f.y(24)) : `M${X(i)} ${f.y(0)}V${f.y(r.hours)}h${w}V${f.y(0)}Z`}"/>` : ''}`).join('');
+  const R = Math.min(5, w * 0.3); const round = (y1, y0, up, down) => { const k = Math.min(R, (y0 - y1) / 2); return [up ? k : 0, down ? k : 0]; };
+  const part = (i, lo, hi) => column(X(i), w, f.y(hi), f.y(lo), ...round(f.y(hi), f.y(lo), hi === 24, lo === 0)); // заокруглені лише краї доби
+  const bars = rows.map((r, i) => `${r.hours < 24 ? `<path fill="var(--lit)" d="${part(i, r.hours, 24)}"/>` : ''}${r.hours ? `<path class="b" style="--i:${i}" fill="url(#gOff)" d="${part(i, 0, r.hours)}"/>` : ''}`).join('');
   const path = smooth(rows.map((r, i) => [f.x(i) + f.bw / 2, f.y(c.avgByDay[r.date])]));
   const peak = top.hours ? `<text class="peak" x="${Math.min(W - 4, Math.max(f.L + 20, f.x(ti) + f.bw / 2))}" y="${f.y(24) - 8}" text-anchor="${ti === rows.length - 1 ? 'end' : 'middle'}">${hrs(top.hours)}</text>` : '';
   const hits = rows.map((r, i) => `<rect class="hit" x="${f.x(i)}" y="26" width="${f.bw}" height="${f.H - 52}" rx="6" data-tip="${esc(`<b>${wd(weekday(r.date))}, ${dateStr(r.date)}</b><br>${r.hours ? hrs(r.hours) : t('noOff')}<br>${t('lgAvg')}: ${num(c.avgByDay[r.date])} ${t('hour')}`)}"/>`).join('');
-  return `<svg viewBox="0 0 ${W} 270" role="img" aria-label="${t('hDaily')}"><defs>${lightDef('gLit')}${hatchDef('gOff', 6)}</defs>${f.grid}${bars}<path class="halo" d="${path}"/><path class="avg" d="${path}"/>${peak}${hits}${xlabels(rows, f)}</svg>`;
+  return `<svg viewBox="0 0 ${W} 270" role="img" aria-label="${t('hDaily')}"><defs>${hatchDef('gOff', 6)}</defs>${f.grid}${bars}<path class="halo" d="${path}"/><path class="avg" d="${path}"/>${peak}${hits}${xlabels(rows, f)}</svg>`;
 }
 function plan(c, W) {
   const rows = c.me.rows.filter((r) => r.delta != null); if (!rows.some((r) => r.delta)) return null;
   const m = Math.max(2, Math.ceil(Math.max(...rows.map((r) => Math.abs(r.delta))) / 2) * 2);
   const f = frame(rows.length, W, 220, m, -m, m > 6 ? m / 2 : 2); const w = Math.min(44, f.bw - (f.bw > 8 ? Math.max(2, f.bw * 0.22) : 1));
-  const bars = rows.map((r, i) => (r.delta ? `<path class="b" style="--i:${i}" fill="url(#${r.delta > 0 ? 'gPlus' : 'gMinus'})" d="${barPath(f.x(i) + (f.bw - w) / 2, w, f.y(0), f.y(r.delta))}"/>` : '')).join('');
+  const bars = rows.map((r, i) => (r.delta ? `<path class="b" style="--i:${i}" fill="${r.delta > 0 ? 'url(#gPlus)' : 'var(--gain)'}" d="${barPath(f.x(i) + (f.bw - w) / 2, w, f.y(0), f.y(r.delta))}"/>` : '')).join('');
   const hits = rows.map((r, i) => `<rect class="hit" x="${f.x(i)}" y="26" width="${f.bw}" height="${f.H - 52}" rx="6" data-tip="${esc(`<b>${dateStr(r.date)}</b><br>${r.delta > 0 ? '+' : r.delta < 0 ? '−' : ''}${hrs(Math.abs(r.delta))}<br>${t('thVer')}: ${r.u}`)}"/>`).join('');
-  return `<svg viewBox="0 0 ${W} 220" role="img" aria-label="${t('hPlan')}"><defs>${hatchDef('gPlus', 6, 'var(--off-bar)')}${gainDef('gMinus')}</defs>${f.grid}<path d="M${f.L} ${f.y(0)}H${W}" stroke="var(--mute)" stroke-width="1.5"/>${bars}${hits}${xlabels(rows, f)}</svg>`;
+  return `<svg viewBox="0 0 ${W} 220" role="img" aria-label="${t('hPlan')}"><defs>${hatchDef('gPlus', 6)}</defs>${f.grid}<path d="M${f.L} ${f.y(0)}H${W}" stroke="var(--mute)" stroke-width="1.5"/>${bars}${hits}${xlabels(rows, f)}</svg>`;
 }
 
 const COLS = [['date', 'thDate'], ['hours', 'thHours'], ['count', 'thCount'], ['longest', 'thLong'], ['u', 'thVer'], ['delta', 'thDelta']];
@@ -85,9 +87,10 @@ export function csv(rows) {
 }
 const stripIntervals = (b) => { const o = []; let a = -1; for (let i = 0; i <= 48; i += 1) { if (b[i] === '1') { if (a < 0) a = i; } else if (a >= 0) { o.push(`${hhmm(a * 30)}-${hhmm(i * 30)}`); a = -1; } } return o.join(' '); };
 
-export function statsPage({ head = '', history, place, options, sel, queues, op, queue, today, now, period, sort, allRows, width }) {
-  const bar = `<div class="bar">${head}<div class="scope"><select id="statq" aria-label="${t('places')}">${options.map((o) => `<option value="${o.v}"${o.v === sel ? ' selected' : ''}>${esc(o.l)}</option>`).join('')}</select>
+export const scopeBar = ({ head, options, sel, period }) => `<div class="bar">${head}<div class="scope"><select id="statq" aria-label="${t('places')}">${options.map((o) => `<option value="${o.v}"${o.v === sel ? ' selected' : ''}>${esc(o.l)}</option>`).join('')}</select>
 <div class="seg" role="group" aria-label="${t('period')}">${[['7', 'per7'], ['30', 'per30'], ['all', 'perAll']].map(([v, l]) => `<button data-period="${v}" aria-pressed="${v === period}">${t(l)}</button>`).join('')}</div></div></div>`;
+export function statsPage({ head = '', history, place, options, sel, queues, op, queue, today, now, period, sort, allRows, width }) {
+  const bar = scopeBar({ head, options, sel, period });
   const c = compute(history, queue, queues, today, period); const m = c.me; const n = m.rows.length;
   if (!n) return `<div class="page panel">${bar}<p>${t('noHist')}</p></div>`;
   const W = Math.max(280, Math.min(1160, width - 40)); const half = width > 820 ? (W - 56) / 2 : W;
@@ -97,14 +100,8 @@ export function statsPage({ head = '', history, place, options, sel, queues, op,
   const cell = (v, label, cls = '') => `<i${cls} style="--v:${(v ?? 0).toFixed(2)}" data-tip="${esc(`<b>${label}</b><br>${v == null ? '' : `${num(v * 100, 0)} %`}`)}"></i>`;
   const heatmap = `<div class="heat"><span></span>${Array.from({ length: 24 }, (_, h) => `<span class="hh num">${h % 3 ? '' : h}</span>`).join('')}<span class="all">${t('hAll')}</span>${hourAvg.map((v, h) => cell(v, `${h}:00–${h + 1}:00`, ' class="all"')).join('')}${m.heat.map((r, w) => `<span>${wd(w)}</span>${r.map((v, h) => cell(v, `${wd(w)}, ${h}:00–${h + 1}:00`, w === top.w && h === top.h && top.v > 0 ? ' class="max"' : '')).join('')}`).join('')}</div>
 <div class="ramp num">${[0, 0.5, 1].map((v) => `<span><i style="--v:${v}"></i>${v * 100} %</span>`).join('')}</div>`;
-  const pos = c.rank.findIndex((r) => r.q === queue) + 1;
-  const rank = `<div class="rank num">${c.rank.map((r) => `<span class="${r.q === queue ? 'me' : ''}">${r.q}</span><span class="r ${r.q === queue ? 'me' : ''}" data-tip="${esc(`<b>${t('queue', { q: r.q })}</b><br>${num(r.avg)} ${t('hour')}`)}"><i style="--w:${(r.avg / 24).toFixed(3)}"></i></span><span class="${r.q === queue ? 'me' : ''}">${num(r.avg)}</span>`).join('')}</div>`;
   const groups = monthGroups(m.rows, period); const street = groups.map((g) => `<div class="mbox">${g.title ? `<h3>${g.title}</h3>` : ''}${monthHouse(g.rows, { queue, W: Math.round(groups.length > 1 ? half * 0.9 : half), now })}</div>`).join('');
-  // найбільший розрив між сусідами в рейтингу ділить черги на дві групи; якщо різниця помітна, вона і є заголовком
-  const avg = (l) => l.reduce((a, r) => a + r.avg, 0) / (l.length || 1); const gap = c.rank.slice(1).map((r, i) => c.rank[i].avg - r.avg); const cut = gap.indexOf(Math.max(...gap)) + 1;
-  const hi = c.rank.slice(0, cut); const x = avg(hi) / avg(c.rank.slice(cut)); const ids = hi.map((r) => queues.indexOf(r.q)).sort((a, b) => a - b); const solid = ids[ids.length - 1] - ids[0] === ids.length - 1;
-  const rankTitle = c.rank[0].avg - c.rank[c.rank.length - 1].avg < 1 && c.rank[0].avg > 1 ? t('rankEven') : cut > 1 && solid && x >= 1.25 && x < 4.95 && gap[cut - 1] >= 1 ? t('rankTop', { q: `${queues[ids[0]]}–${queues[ids[ids.length - 1]]}`, x: num(x) }) : t('hRank');
-  const p = plan(c, half); const pr = m.rows.filter((r) => r.delta != null); const revised = pr.filter((r) => r.revised).length;
+  const p = plan(c, W); const pr = m.rows.filter((r) => r.delta != null); const revised = pr.filter((r) => r.revised).length;
   const plus = pr.reduce((a, r) => a + Math.max(0, r.delta), 0); const minus = pr.reduce((a, r) => a + Math.max(0, -r.delta), 0);
   return `<div class="page panel">${bar}
 <div class="lead"><div class="kpi"><b>${num(m.total)} ${t('hour')}</b><span>${t('kTotal')}, ${t('kTotalSub', { a: short(m.rows[0].date), b: short(m.rows[n - 1].date), p: num((m.total / (n * 24)) * 100, 0) })}</span></div>
@@ -114,8 +111,7 @@ export function statsPage({ head = '', history, place, options, sel, queues, op,
 <div class="two"><section><h2>${t(period === '7' ? 'hWeekW' : period === 'all' ? 'hMonths' : 'hMonth')}</h2><p class="mute">${t('monthSub')}</p><div class="street">${street}</div><div class="actions"><button class="btn sec" data-act="sharestats">${t('shareStats')}</button></div></section>
 <div class="stack"><section><h2>${t('hDaily')}</h2><div class="legend"><span><i class="k-on flat"></i>${t('lgOn')}</span><span><i class="k-off"></i>${t('lgOff')}</span><span><i style="background:var(--ink);height:3px;vertical-align:4px"></i>${t('lgAvg')}</span></div><div class="chart">${daily(c, half)}</div></section>
 <section><h2>${t('hHeat')}</h2>${top.v > 0 ? `<p class="mute">${t('heatTop', { d: wd(top.w), h: `${top.h}:00–${top.h + 1}:00` })}</p>` : ''}${heatmap}</section></div></div>
-<div class="two"><section><h2>${rankTitle}</h2><p class="mute">${t('rankSub', { q: queue, n: pos, m: queues.length })}</p>${rank}</section>
-<section><h2>${t('hPlan')}</h2><p>${p ? '' : t('planNone')}</p>${p ? `<p>${t('planSum', { n: revised, m: pr.length, a: hrs(plus), b: hrs(minus) })}</p><div class="legend"><span><i class="k-off"></i>${t('lgPlus')}</span><span><i class="k-gain"></i>${t('lgMinus')}</span></div><div class="chart">${p}</div>` : ''}</section></div>
+<section><h2>${t('hPlan')}</h2><p>${p ? '' : t('planNone')}</p>${p ? `<p>${t('planSum', { n: revised, m: pr.length, a: hrs(plus), b: hrs(minus) })}</p><div class="legend"><span><i class="k-off"></i>${t('lgPlus')}</span><span><i class="k-gain"></i>${t('lgMinus')}</span></div><div class="chart">${p}</div>` : ''}</section>
 <section id="tbl"><h2>${t('hTable')}</h2>${table(m.rows, sort, allRows)}</section>
 <p class="mute small">${t(op === 'dtek' ? 'histNote' : 'histNoteCek')}</p></div>`;
 }

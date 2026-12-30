@@ -5,14 +5,15 @@
 @font-face{font-family:"Fixel Text";font-weight:500;font-display:swap;src:url(../fonts/fixel-text-latin-500-normal.woff2) format("woff2")}
 @font-face{font-family:"Fixel Text";font-weight:500;font-display:swap;src:url(../fonts/fixel-text-cyrillic-500-normal.woff2) format("woff2");unicode-range:U+401-40C,U+40E-44F,U+451-45C,U+45E-45F,U+490-491,U+2116}
 
-:root{--off-bar:var(--dark); --hatch:repeating-linear-gradient(135deg,color-mix(in srgb,var(--dark-ink) 36%,var(--dark)) 0 2px,var(--dark) 2px 6px); --body:"Fixel Text",system-ui,sans-serif; --display:"Fixel Display","Fixel Text",system-ui,sans-serif}
+/* «світла немає»: смуга кольору через одну прозору */
+:root{--stripe:var(--dark); --hatch:repeating-linear-gradient(135deg,var(--stripe) 0 2.8px,transparent 2.8px 6px); --body:"Fixel Text",system-ui,sans-serif; --display:"Fixel Display","Fixel Text",system-ui,sans-serif}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:80px}
 html{background:var(--page)}
 /* Ровная краска: переходы цвета остаются только в скляних темах */
-html:not([data-theme^="glass"]){--lit2:var(--lit);--dark2:var(--dark);--gain2:var(--gain);--sky2:var(--sky);--hero:var(--sky)}
+html:not([data-theme^="glass"]){--sky2:var(--sky);--hero:var(--sky)}
 /* на жовтому світло на графіках кремове, інакше зливається зі стіною */
-html[data-theme="sun"]:not([data-own]) .hero :is(.strip,.dial,.legend .flat,.board .flat){--lit:#FFF3C9;--lit2:#FFF3C9}
+html[data-theme="sun"]:not([data-own]) .hero :is(.strip,.dial,.legend .flat,.board .flat){--lit:#FFF3C9}
 body{margin:0;color:var(--ink);font:400 17px/1.45 var(--body);min-height:100dvh;display:flex;flex-direction:column;overflow-x:hidden}
 h1,h2,h3,p{margin:0}
 b,strong{font-weight:500}
@@ -65,7 +66,7 @@ a{color:inherit;text-underline-offset:3px}
 .hbox svg{display:block;width:100%;height:auto;touch-action:pan-x pan-y}
 .hint{margin-top:16px;font-size:15px;max-width:44em}
 .legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;font-size:15px}
-.legend i{display:inline-block;width:14px;height:14px;border-radius:2px;margin-right:8px;vertical-align:-2px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:8px;vertical-align:-2px}
 .k-on{background:var(--lit);box-shadow:inset 0 0 0 1.5px var(--lit-frame)} .k-off{background:var(--hatch)}
 .k-gain{background:var(--gain)}.legend .k-clean{border-radius:50%;background:var(--lit);box-shadow:inset 0 0 0 1.2px var(--lit-frame)}
 .k-maybe{background:repeating-linear-gradient(45deg,var(--dark) 0 3px,var(--lit) 3px 6px)}
@@ -80,14 +81,15 @@ a{color:inherit;text-underline-offset:3px}
 .board h3{padding-bottom:8px}.board h3 span{font-weight:400}
 .board table{min-width:0}.board tr{border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}
 .board td{padding:12px 0;border:0;text-align:left}.board td:first-child{width:7.2em}.board td:last-child{text-align:right}
-.board i{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-1px;border-radius:1px;box-shadow:none}
+.board i{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-1px;border-radius:3px;box-shadow:none}
 .board .past{color:var(--soft)}.board .past i{opacity:.55}.board .cur{font-weight:500}
 /* смуги */
 .rows{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;align-items:center}
 .rows .lab{font-weight:500;white-space:nowrap;max-width:34vw;overflow:hidden;text-overflow:ellipsis}
 .rows .lab span{font-weight:400;opacity:.8}
 .rows .val{text-align:right;white-space:nowrap}
-.strip{position:relative;height:24px;border-radius:2px;background:linear-gradient(90deg,var(--lit2),var(--lit));overflow:hidden;cursor:crosshair}
+.strip{position:relative;height:24px;border-radius:5px;overflow:hidden;cursor:crosshair}
+.strip b{position:absolute;inset:0;background:var(--lit)}
 .strip.nil{background:color-mix(in srgb,currentColor 10%,transparent)}
 .strip i{position:absolute;top:0;bottom:0;background:var(--hatch)}
 .strip i.m{background:repeating-linear-gradient(45deg,var(--dark) 0 4px,var(--lit) 4px 8px)}
@@ -145,9 +147,9 @@ section>p+p{margin-top:12px}
 .hit{fill:transparent}.hit:hover{fill:color-mix(in srgb,var(--ink) 9%,transparent)}
 .heat{display:grid;grid-template-columns:28px repeat(24,minmax(0,1fr));gap:2px;margin-top:16px;font-size:13px}
 /* вікно, у якому темрява піднімається знизу */
-.heat i,.ramp i{border-radius:1px;background:linear-gradient(0deg,var(--dark) calc(var(--v)*100%),transparent 0),linear-gradient(90deg,var(--lit2),var(--lit))}
-/* окремі темні стовпчики на темному тлі треба висвітлити */
-:root[data-look="night"]{--off-bar:color-mix(in srgb,var(--dark-ink) 36%,var(--dark))}
+.heat i,.ramp i{border-radius:3px;background:linear-gradient(0deg,var(--dark) calc(var(--v)*100%),var(--lit) 0)}
+/* на темному тлі смуга світліша за сам колір, інакше її не видно */
+:root[data-look="night"]{--stripe:color-mix(in srgb,var(--dark-ink) 52%,var(--dark))}
 :root[data-look="night"] :is(.heat,.ramp) i{box-shadow:inset 0 0 0 1px var(--dark-frame)}
 .heat i{height:30px;width:100%}.heat i.all{height:58px;margin-bottom:8px}.heat span.all{margin-bottom:8px}
 :root .heat i.max{box-shadow:0 0 0 1.5px var(--page),0 0 0 3.5px var(--now)}
@@ -159,9 +161,14 @@ section>p+p{margin-top:12px}
 .mbox{flex:0 0 100%;scroll-snap-align:start}.mbox:not(:only-child){flex-basis:90%}.mbox h3{margin-bottom:8px}.month{display:block;width:100%;height:auto;touch-action:pan-x pan-y}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px}
 .rank{display:grid;grid-template-columns:auto 1fr auto;gap:8px 16px;align-items:center;margin-top:16px}
-.rank .r{height:16px;border-radius:2px;background:linear-gradient(90deg,var(--lit2),var(--lit));overflow:hidden}
+.rank .r{height:16px;border-radius:4px;background:linear-gradient(90deg,transparent calc(var(--w)*100%),var(--lit) 0);overflow:hidden}
 .rank .r i{display:block;height:100%;width:calc(var(--w)*100%);background:var(--hatch)}
-.rank .me{font-weight:500}.rank .r.me{height:24px}
+.rank .r.lit{background:linear-gradient(90deg,var(--lit) calc(var(--w)*100%),color-mix(in srgb,currentColor 12%,transparent) 0)}.rank .r.off{background:linear-gradient(90deg,transparent calc(var(--w)*100%),color-mix(in srgb,currentColor 12%,transparent) 0)}
+.rank .me{font-weight:500}
+/* порівняння черг */
+table.vs{min-width:0}table.vs th[scope=row]{font-weight:400;text-align:left;padding:8px 0;border-bottom:1px solid var(--line)}table.vs thead th{font-weight:500;padding:8px 0 8px 12px}table.vs td{padding:8px 0 8px 12px}table.vs th[scope=row]::first-letter{text-transform:uppercase}.vsq span{white-space:nowrap}#vs h3+p+.rows{margin-top:12px}
+.vsq{display:flex;align-items:center;gap:12px;margin:12px 0}.vsq select{min-height:44px;border:1px solid var(--mute);border-radius:6px;background:var(--field);padding:8px 12px;color:var(--ink);flex:0 1 260px;min-width:0}
+#vs h3{margin-top:32px}.pair.even .strip{height:15px;cursor:crosshair}
 .tw{overflow-x:auto;margin-top:16px}
 table{border-collapse:collapse;width:100%;min-width:560px}
 th{text-align:right;padding:0;border-bottom:1px solid var(--mute)}
@@ -197,7 +204,7 @@ td{text-align:right;padding:8px 12px;border-bottom:1px solid var(--line);white-s
 .empty p{margin-top:8px;max-width:40em}
 .rows.cmp{grid-template-columns:auto minmax(0,1fr);gap:12px 16px}
 .pair{display:grid;gap:4px}
-.pair .strip{height:13px;cursor:default}.pair .real{height:20px}
+.pair .strip{height:13px;border-radius:4px;cursor:default}.pair .real{height:20px}
 .strip i.e,.k-extra{background:var(--now)}
 .strip i.q,.k-q{background:repeating-linear-gradient(45deg,var(--maybe) 0 3px,var(--lit) 3px 6px)}
 table.left th,table.left td{text-align:left;padding-right:16px}
@@ -208,6 +215,7 @@ table.left th:first-child,table.left td:first-child{padding-left:0}
 .field input:disabled{opacity:.45}
 .err{font-weight:500;margin-top:12px}.err:empty{display:none}
 
+.why{overflow-wrap:anywhere}
 .copy{padding-top:16px;border-top:1px solid var(--line)}.copy .btn{cursor:pointer}
 
 /* вибір теми: приклад фарбується самою темою */
@@ -228,7 +236,7 @@ table.left th:first-child,table.left td:first-child{padding-left:0}
 .picks{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center}
 .pick{display:flex;align-items:center;gap:12px;font-weight:500;cursor:pointer}
 .pick input{width:60px;height:46px;padding:4px;border:1px solid var(--mute);border-radius:6px;background:var(--field);cursor:pointer}
-.cprev{max-width:560px}.cprev .strip{height:34px}
+.cprev{max-width:560px}.cprev .strip{height:34px;border-radius:7px}
 
 /* форма */
 dialog{border:0;padding:0;background:var(--page);color:var(--ink);width:min(560px,100%);max-height:min(860px,100dvh);border-radius:8px;overflow:auto}
@@ -311,7 +319,7 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
    Розмиття лише там, де під склом щось рухається: шапка, меню, шторки, підказки.
    Панелі сторінки просто напівпрозорі: тло під ними й так плавне, а телефон менше гріється. */
 html[data-theme^="glass"] body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bg)}
-html[data-theme^="glass"]{--r:20px;--gain2:color-mix(in srgb,var(--gain) 78%,#fff)}
+html[data-theme^="glass"]{--r:20px}
 html[data-theme^="glass"] .top{background:none;color:var(--ink);top:10px;margin:12px auto 0;width:min(1200px,100% - 20px);padding:12px 16px;border-radius:var(--r)}
 html[data-theme^="glass"] .top::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit}
 html[data-theme^="glass"] .top::before,html[data-theme^="glass"] :is(dialog,#tip,#toast){background:var(--sheet);box-shadow:inset 0 1px 0 var(--edge),inset 0 0 0 1px color-mix(in srgb,var(--edge) 55%,transparent),0 8px 24px rgb(0 0 0/.18);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6)}
@@ -320,7 +328,7 @@ html[data-theme^="glass"] :is(.stage,.lead,.empty,.page>section,.two>section,.se
 html[data-theme^="glass"] .stage{margin-bottom:28px}
 html[data-theme^="glass"] .page>*+*{margin-top:24px}
 html[data-theme^="glass"] :is(.two,.settings,.stack){gap:24px}
-html[data-theme^="glass"] :is(.btn:not(.txt),.field input,.field select,.bar select,.chips button){border-radius:12px}
+html[data-theme^="glass"] :is(.btn:not(.txt),.field input,.field select,.bar select,.vsq select,.chips button){border-radius:12px}
 html[data-theme^="glass"] :is(.field input,.field select,.bar select){background-color:var(--glass2);border-color:color-mix(in srgb,var(--ink) 40%,transparent)}
 html[data-theme^="glass"] select option{background:var(--page);color:var(--ink)}
 html[data-theme^="glass"] .hero .btn:not(.sec):not(.txt),html[data-theme^="glass"] .btn:not(.sec):not(.txt){background:var(--ink);color:var(--page)}

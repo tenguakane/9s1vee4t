@@ -6,13 +6,20 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export const offText = (s) => intervals(s).filter((x) => x.state === '1').map((x) => `${hhmm(x.from)}–${hhmm(x.to)}`).join(', ') || t('noOff');
 
 /* ---------- смуга доби ---------- */
+/** Світла частина смуги. Там, де світла немає, вона вирізана: штриховка прозора, і під нею має бути тло. cuts: [[початок, кінець], …] у відсотках. */
+export function litBand(cuts) {
+  let at = 0; const p = (v) => `${v.toFixed(3)}%`; const stops = [];
+  for (const [a, b] of [...cuts].sort((x, y) => x[0] - y[0])) { if (b <= at) continue; const l = Math.max(a, at); stops.push(`#000 0 ${p(l)}`, `transparent 0 ${p(b)}`); at = b; }
+  const m = `linear-gradient(90deg,${[...stops, '#000 0'].join(',')})`;
+  return `<b${cuts.length ? ` style="-webkit-mask-image:${m};mask-image:${m}"` : ''}></b>`;
+}
 export function strip(bits, label, nowMin) {
   if (!bits) return `<div class="strip nil" role="img" aria-label="${esc(label)}: ${t('notYet')}"></div>`;
   const pct = (m) => `${(m / 14.4).toFixed(3)}%`;
   const segs = intervals(bits).filter((x) => x.state !== '0').map((x) =>
     `<i${x.state === '2' ? ' class="m"' : ''} style="left:${pct(x.from)};width:${pct(x.to - x.from)}"></i>`).join('');
   const now = nowMin == null ? '' : `<u style="left:${pct(nowMin)}"></u>`;
-  return `<div class="strip" data-bits="${bits}" data-label="${esc(label)}" role="img" aria-label="${esc(label)}: ${offText(bits)}">${segs}${now}</div>`;
+  return `<div class="strip" data-bits="${bits}" data-label="${esc(label)}" role="img" aria-label="${esc(label)}: ${offText(bits)}">${litBand(intervals(bits).filter((x) => x.state !== '0').map((x) => [x.from / 14.4, x.to / 14.4]))}${segs}${now}</div>`;
 }
 const axis = '<div class="axis num" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>';
 const legend = (maybe) => `<div class="legend"><span><i class="k-on flat"></i>${t('lgOn')}</span><span><i class="k-off"></i>${t('lgOff')}</span>${maybe ? `<span><i style="background:var(--maybe)"></i>${t('lgMaybe')}</span>` : ''}</div>`;
@@ -20,15 +27,16 @@ const legend = (maybe) => `<div class="legend"><span><i class="k-on flat"></i>${
 /* ---------- годинник ---------- */
 const polar = (r, a) => [250 + r * Math.sin(a), 250 - r * Math.cos(a)];
 const R0 = 124; const R1 = 204; const GAP = 5; // внутрішній і зовнішній радіуси, проміжок між частинами
-function arc(from, to) { // проміжок однаково широкий і всередині, і зовні кільця
+function arc(from, to) { // проміжок однаково широкий і всередині, і зовні кільця, кути трохи заокруглені
   if (to - from >= 1440) return `M250 ${250 - R1}A${R1} ${R1} 0 1 1 249.9 ${250 - R1}ZM250 ${250 - R0}A${R0} ${R0} 0 1 0 250.1 ${250 - R0}Z`;
-  const a = (from / 1440) * 2 * Math.PI; const b = (to / 1440) * 2 * Math.PI; const big = b - a > Math.PI ? 1 : 0; const o = GAP / 2 / R1; const i = GAP / 2 / R0;
-  const p = [polar(R1, a + o), polar(R1, b - o), polar(R0, b - i), polar(R0, a + i)].map((q) => q.map((n) => n.toFixed(1)).join(' '));
-  return `M${p[0]}A${R1} ${R1} 0 ${big} 1 ${p[1]}L${p[2]}A${R0} ${R0} 0 ${big} 0 ${p[3]}Z`;
+  const a = (from / 1440) * 2 * Math.PI; const b = (to / 1440) * 2 * Math.PI; const o = GAP / 2 / R1; const i = GAP / 2 / R0; const c = Math.min(11, ((b - a - 2 * i) * R0) / 2.6);
+  const P = (r, x) => polar(r, x).map((n) => n.toFixed(1)).join(' '); const side = (x, sign, r) => P(r, x + sign * (i + ((r - R0) / (R1 - R0)) * (o - i))); // точка на бічному краї
+  const big = (r, g) => (b - a - 2 * (g + c / r) > Math.PI ? 1 : 0);
+  return `M${P(R1, a + o + c / R1)}A${R1} ${R1} 0 ${big(R1, o)} 1 ${P(R1, b - o - c / R1)}Q${P(R1, b - o)} ${side(b, -1, R1 - c)}L${side(b, -1, R0 + c)}Q${P(R0, b - i)} ${P(R0, b - i - c / R0)}A${R0} ${R0} 0 ${big(R0, i)} 0 ${P(R0, a + i + c / R0)}Q${P(R0, a + i)} ${side(a, 1, R0 + c)}L${side(a, 1, R1 - c)}Q${P(R1, a + o)} ${P(R1, a + o + c / R1)}Z`;
 }
-/** Штриховка «світла немає» для SVG. */
-export const hatchDef = (id, s, base = 'var(--dark)') => `<pattern id="${id}" width="${s}" height="${s}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${s}" height="${s}" style="fill:${base}"/><rect width="${s * 0.38}" height="${s}" fill="var(--dark-ink)" opacity=".34"/></pattern>`;
-const FILL = { 0: 'url(#dl)', 1: 'url(#dh)', 2: 'var(--maybe)' };
+/** Штриховка «світла немає» для SVG: смуга кольору, смуга прозора. */
+export const hatchDef = (id, s) => `<pattern id="${id}" width="${s}" height="${s}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${s * 0.46}" height="${s}" fill="var(--stripe)"/></pattern>`;
+const FILL = { 0: 'var(--lit)', 1: 'url(#dh)', 2: 'var(--maybe)' };
 export function donut(bits, day, nowMin) {
   const parts = (bits ? intervals(bits) : [{ state: null, from: 0, to: 1440 }]).map((x) =>
     `<path class="arc" fill-rule="evenodd" data-tip="${esc(bits ? `<b>${hhmm(x.from)}–${hhmm(x.to)}</b><br>${word(x.state)}, ${hrs((x.to - x.from) / 60)}` : t('notYet'))}" d="${arc(x.from, x.to)}" fill="${FILL[x.state] ?? 'color-mix(in srgb,currentColor 12%,transparent)'}"/>`).join('');
@@ -44,7 +52,6 @@ export function donut(bits, day, nowMin) {
   }
   const off = bits ? hoursOff(bits) : 0; const clean = bits && !off; const big = bits ? hrs(clean ? 24 : off) : '?';
   return `<svg class="dial" viewBox="8 8 484 484" role="img" aria-label="${day}: ${bits ? offText(bits) : t('notYet')}"><defs>
-<linearGradient id="dl" gradientUnits="userSpaceOnUse" x1="46" x2="454" y1="0" y2="0"><stop offset="0" style="stop-color:var(--lit2)"/><stop offset="1" style="stop-color:var(--lit)"/></linearGradient>
 ${hatchDef('dh', 14)}</defs>
 ${parts}${ticks}${now}
 <text x="250" y="254" text-anchor="middle" class="dbig">${big}</text>${bits ? `<text x="250" y="288" text-anchor="middle" class="dsub">${t(clean ? 'withLight' : 'kTotal')}</text>` : ''}

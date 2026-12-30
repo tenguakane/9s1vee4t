@@ -2,8 +2,8 @@
 import { addDays, hhmm, kyiv, kyivMs, weekday } from './core.js';
 import { ON_TIME, compare, summary } from './facts.js';
 import { dateStr, dur, num, t, wd } from './i18n.js';
-import { barPath, frame, gainDef, xticks } from './stats.js';
-import { esc, hatchDef } from './views.js';
+import { barPath, frame, xticks } from './stats.js';
+import { esc, hatchDef, litBand } from './views.js';
 
 const tm = (ms) => hhmm(kyiv(ms).min);
 export function span(a, b) {
@@ -39,9 +39,11 @@ function strips(events, days, from, now) {
     const a = kyivMs(d, 0); const z = kyivMs(addDays(d, 1), 0); const hit = (x) => x.a < z && (x.b ?? now) > a;
     const ev = events.filter((e) => (e.plan && hit(e.plan)) || e.facts.some(hit)); if (!ev.some((e) => ['both', 'skip', 'extra'].includes(e.kind))) continue;
     const seg = (x, cls, tip) => { const l = Math.max(a, x.a); const r = Math.min(z, x.b ?? now); return `<i class="${cls}" data-tip="${esc(tip)}" style="left:${((l - a) / (z - a)) * 100}%;width:${((r - l) / (z - a)) * 100}%"></i>`; };
+    const cut = (list) => litBand(list.map((x) => [Math.max(a, x.a), Math.min(z, x.b ?? now)]).filter(([l, r]) => r > l).map((x) => x.map((v) => ((v - a) / (z - a)) * 100)));
+    const real = ev.flatMap((e) => (e.kind === 'todo' || e.kind === 'now' ? [e.plan] : e.kind === 'skip' ? [] : e.facts.filter(hit)));
     const plan = days(d).filter(hit).map((x) => seg(x, '', `<b>${t('fPlan')}, ${span(x.a, x.b)}</b><br>${dur((x.b - x.a) / 6e4)}`)).join('');
     const fact = ev.map((e) => (e.kind === 'todo' || e.kind === 'now' ? seg(e.plan, 'q', t('fTodo')) : e.kind === 'skip' ? '' : e.facts.filter(hit).map((f) => seg(f, e.kind === 'extra' ? 'e' : '', `<b>${t('fFact')}, ${span(f.a, f.b)}</b><br>${dur(((f.b ?? now) - f.a) / 6e4)}${e.kind === 'extra' ? `, ${t('fExtra')}` : ''}`)).join(''))).join('');
-    rows.push(`<div class="lab">${d === today ? t('today') : `${wd(weekday(d))} ${+d.slice(8)}`}</div><div class="pair"><div class="strip" role="img" aria-label="${t('fPlan')}">${plan}</div><div class="strip real" role="img" aria-label="${t('fFact')}">${fact}</div></div>`);
+    rows.push(`<div class="lab">${d === today ? t('today') : `${wd(weekday(d))} ${+d.slice(8)}`}</div><div class="pair"><div class="strip" role="img" aria-label="${t('fPlan')}">${cut(days(d).filter(hit))}${plan}</div><div class="strip real" role="img" aria-label="${t('fFact')}">${cut(real)}${fact}</div></div>`);
   }
   return rows.length ? `<div class="rows cmp"><span></span><div class="axis" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>${rows.join('')}</div>` : '';
 }
@@ -49,11 +51,11 @@ function shifts(events, W) {
   const rows = events.filter((e) => e.kind === 'both').reverse().slice(-40); if (rows.length < 2) return '';
   const top = Math.max(...rows.flatMap((e) => [Math.abs(e.start), Math.abs(e.end ?? 0)])); const m = [10, 20, 30, 60, 90, 120, 180, 240, 360, 480, 720].find((x) => x >= top) ?? Math.ceil(top / 120) * 120;
   const f = frame(rows.length, W, 220, m, -m, m / 2); const w = Math.min(22, Math.max(2, (f.bw - 6) / 2)); const clamp = (v) => f.y(v);
-  const bars = rows.map((e, i) => { const mid = f.x(i) + f.bw / 2; return `${e.start ? `<path class="b" style="--i:${i}" fill="url(#gA)" d="${barPath(mid - w - 1, w, f.y(0), clamp(e.start))}"/>` : ''}${e.end ? `<path class="b" style="--i:${i}" fill="url(#gB)" d="${barPath(mid + 1, w, f.y(0), clamp(e.end))}"/>` : ''}<rect class="hit" x="${f.x(i)}" y="26" width="${f.bw}" height="168" rx="6" data-tip="${esc(`<b>${dateStr(kyiv(e.plan.a).date)}, ${span(e.plan.a, e.plan.b)}</b><br>${t('fLgStart')}: ${shift(e.start)}${e.end == null ? '' : `<br>${t('fLgEnd')}: ${shift(e.end)}`}`)}"/>`; }).join('');
-  return `<section><h2>${t('fShiftH')}</h2><p class="mute">${t('fShiftSub')}</p><div class="legend"><span><i class="k-off"></i>${t('fLgStart')}</span><span><i style="background:var(--gain)"></i>${t('fLgEnd')}</span></div><div class="chart"><svg viewBox="0 0 ${W} 220" role="img" aria-label="${t('fShiftH')}"><defs>${hatchDef('gA', 6, 'var(--off-bar)')}${gainDef('gB')}</defs>${f.grid}<path d="M${f.L} ${f.y(0)}H${W}" stroke="var(--mute)" stroke-width="1.5"/>${bars}${xticks(rows.map((e) => kyiv(e.plan.a).date), f)}</svg></div></section>`;
+  const bars = rows.map((e, i) => { const mid = f.x(i) + f.bw / 2; return `${e.start ? `<path class="b" style="--i:${i}" fill="url(#gA)" d="${barPath(mid - w - 1, w, f.y(0), clamp(e.start))}"/>` : ''}${e.end ? `<path class="b" style="--i:${i}" fill="var(--gain)" d="${barPath(mid + 1, w, f.y(0), clamp(e.end))}"/>` : ''}<rect class="hit" x="${f.x(i)}" y="26" width="${f.bw}" height="168" rx="6" data-tip="${esc(`<b>${dateStr(kyiv(e.plan.a).date)}, ${span(e.plan.a, e.plan.b)}</b><br>${t('fLgStart')}: ${shift(e.start)}${e.end == null ? '' : `<br>${t('fLgEnd')}: ${shift(e.end)}`}`)}"/>`; }).join('');
+  return `<section><h2>${t('fShiftH')}</h2><p class="mute">${t('fShiftSub')}</p><div class="legend"><span><i class="k-off"></i>${t('fLgStart')}</span><span><i style="background:var(--gain)"></i>${t('fLgEnd')}</span></div><div class="chart"><svg viewBox="0 0 ${W} 220" role="img" aria-label="${t('fShiftH')}"><defs>${hatchDef('gA', 6)}</defs>${f.grid}<path d="M${f.L} ${f.y(0)}H${W}" stroke="var(--mute)" stroke-width="1.5"/>${bars}${xticks(rows.map((e) => kyiv(e.plan.a).date), f)}</svg></div></section>`;
 }
-export function modeSwitch(mode) {
-  return `<div class="seg" role="group">${[['plan', 'mPlan'], ['fact', 'mFact']].map(([k, l]) => `<button data-smode="${k}" aria-pressed="${k === mode}">${t(l)}</button>`).join('')}</div>`;
+export function modeSwitch(mode, fact = true) {
+  return `<div class="seg" role="group">${[['plan', 'mPlan'], ['others', 'mOthers'], ...(fact ? [['fact', 'mFact']] : [])].map(([k, l]) => `<button data-smode="${k}" aria-pressed="${k === mode}">${t(l)}</button>`).join('')}</div>`;
 }
 export const LIMIT = 12;
 export function factPage({ places, p, plan, marks, from, now, period, all, width }) {

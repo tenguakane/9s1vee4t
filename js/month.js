@@ -18,11 +18,11 @@ export function monthHouse(rows, { queue = '', W = 350, now = null } = {}) {
   const cx = (L + W - R) / 2; const roof = 'fill="var(--roof)"'; let ring = '';
   if (now && rows[n - 1].date === now.date) { const i = Math.floor(now.min / 60); ring = `<rect x="${f(x0 + i * pitch - 0.5)}" y="${f(y0 + (n - 1) * fh - 0.5)}" width="${f(pitch + 1)}" height="${f(fh + 1)}" rx="1.5" fill="none" stroke="var(--now-edge)" stroke-width="3.4"/><rect x="${f(x0 + i * pitch - 0.5)}" y="${f(y0 + (n - 1) * fh - 0.5)}" width="${f(pitch + 1)}" height="${f(fh + 1)}" rx="1.5" fill="none" stroke="var(--now)" stroke-width="2"/>`; }
   const sum = rows.map((r) => `${dateStr(r.date)}: ${num(hoursOff(r.bits))} ${t('hour')}`).join('; ');
-  return `<svg class="month" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t('kTotal')}. ${sum}"><defs><linearGradient id="ml" gradientUnits="userSpaceOnUse" x1="${L}" x2="${W - R}" y1="0" y2="0"><stop offset="0" style="stop-color:var(--lit2)"/><stop offset="1" style="stop-color:var(--lit)"/></linearGradient></defs>
+  return `<svg class="month" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t('kTotal')}. ${sum}">
 <g stroke="var(--roof)" stroke-width="2" fill="none"><path d="M${L + 46} ${top - 8}V10M${L + 34} 14h24M${L + 37} 20h18M${W - R - 58} ${top - 8}V20M${W - R - 66} 24h16"/></g><rect x="${f(cx - 4)}" y="${top - 26}" width="38" height="18" ${roof}/>
 <rect x="${L}" y="${top}" width="${W - L - R}" height="${f(H - top - 2)}" fill="var(--facade)"/><rect x="${L - 5}" y="${top - 8}" width="${W - L - R + 10}" height="9" ${roof}/>
 <g class="mhr">${[0, 6, 12, 18].map((k) => `<text x="${f(x0 + k * pitch + pitch / 2)}" y="${top + 17}" text-anchor="middle">${k}</text>`).join('')}</g>
-<path d="${pane[0]}" fill="url(#ml)"/><path d="${pane[1]}" fill="var(--dark)" stroke="var(--dark-frame)" stroke-width=".6"/>
+<path d="${pane[0]}" fill="var(--lit)"/><path d="${pane[1]}" fill="var(--dark)" stroke="var(--dark-frame)" stroke-width=".6"/>
 <rect x="${L}" y="${f(base)}" width="${W - L - R}" height="${f(H - base - 2)}" fill="var(--seam)"/><rect x="${f(cx - 17)}" y="${f(base + 7)}" width="34" height="${f(H - base - 8)}" fill="var(--dark)" stroke="var(--dark-frame)"/><path d="M${f(cx)} ${f(base + 7)}V${f(H)}" stroke="var(--dark-frame)"/><path d="M${f(cx - 25)} ${f(base + 6)}h50" stroke="var(--roof)" stroke-width="4"/>
 ${queue ? `<rect x="${f(cx + 32)}" y="${f(base + 11)}" width="48" height="22" rx="3" fill="var(--plate)"/><text x="${f(cx + 56)}" y="${f(base + 27.5)}" text-anchor="middle" class="mq">${queue}</text>` : ''}
 <path d="M${L - 14} ${f(H - 1)}H${W - R + 14}" stroke="var(--roof)" stroke-width="2.5"/>${ring}<g class="mlab">${labels}</g>${hits}

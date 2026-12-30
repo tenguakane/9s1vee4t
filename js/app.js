@@ -1,10 +1,11 @@
-import { OPS, addDays, hhmm, hoursOff, kyiv, kyivMs, mergeSources, parseGpv, parseHistory, parseSlots, timeline } from './core.js';
+import { OPS, addDays, hhmm, hoursOff, kyiv, kyivMs, mergeSources, parseGpv, parseHistory, parseSlots, timeline, unpack } from './core.js';
 import { dateStr, dur, hrs, lang, setLang, t } from './i18n.js';
 import { VIEWS, bindTips, donut, esc, offText, strip } from './views.js';
 import { compute, csv, statsPage, table } from './stats.js';
 import { addrIndex, cityStreets, findHouses, findStreets, recheck, streetHouses } from './addr.js';
 import { fromFile, mergePlaces, packLink, restore, toFile, unpackLink } from './sync.js';
 import { available, finishLogin, login, logout, needsTap, preloadGoogle, syncCloud } from './cloud.js';
+import { othersPage } from './others.js';
 import { shareDay, shareStats } from './share.js';
 import { compare, cleanFact, fromInput, live, make, ongoing, planned, put, stateNow, toInput, touch } from './facts.js';
 import { factBox, factCsv, factPage, modeSwitch, span } from './factpage.js';
@@ -182,7 +183,11 @@ function statsScreen() {
   const s = statTarget(); const h = D[s.op]?.history; const p = place(); chrome(p && D[p.op] ? status(ctx(p)).power : 'on');
   if (!h) { main.innerHTML = `<div class="page"><p>${D[s.op] ? t('histErr') : ''}</p></div>`; return; }
   const mine = S.places.map((x) => ({ v: `${x.op}:${x.queue}`, l: `${x.name}, ${x.queue}` })); const rest = Object.entries(OPS).flatMap(([op, o]) => o.queues.map((q) => ({ v: `${op}:${q}`, l: `${t(op === 'dtek' ? 'opDtek' : 'opCek')} ${q}` })));
-  main.innerHTML = statsPage({ head: S.places.length ? modeSwitch('plan') : '', history: h, options: [...mine, ...rest.filter((r) => !mine.some((m) => m.v === r.v))], sel: s.v, queues: OPS[s.op].queues, op: s.op, queue: s.queue, today: kyiv().date, now: kyiv(), period: S.period, sort: ui.sort, allRows: ui.allRows, width: document.documentElement.clientWidth - (document.documentElement.dataset.theme.startsWith('glass') ? 44 : 0) });
+  const common = { head: modeSwitch(S.statMode === 'others' ? 'others' : 'plan', !!S.places.length), history: h, options: [...mine, ...rest.filter((r) => !mine.some((m) => m.v === r.v))], sel: s.v, queues: OPS[s.op].queues, op: s.op, queue: s.queue, today: kyiv().date, now: kyiv(), period: S.period, sort: ui.sort, allRows: ui.allRows, width: document.documentElement.clientWidth - (document.documentElement.dataset.theme.startsWith('glass') ? 44 : 0) };
+  if (S.statMode !== 'others') { main.innerHTML = statsPage(common); return; }
+  const named = (op, q) => S.places.filter((x) => x.op === op && x.queue === q).map((x) => x.name).join(', '); const all = Object.entries(OPS).flatMap(([op, o]) => o.queues.map((q) => ({ op, q, v: `${op}:${q}`, place: named(op, q) }))).filter((x) => x.v !== s.v && (x.op === s.op || x.place) && D[x.op]?.history);
+  const list = all.map((x) => ({ ...x, label: `${x.place ? `${x.place}, ` : ''}${x.q}${x.op === s.op ? '' : ` (${t(x.op === 'dtek' ? 'opDtek' : 'opCek')})`}`, bits: (d) => { const b = D[x.op].history.days[d]?.q[x.q]; return b ? unpack(b) : null; } })).sort((a, b) => !!b.place - !!a.place);
+  main.innerHTML = othersPage({ ...common, list, vs: ui.vs });
 }
 const statRows = () => { const s = statTarget(); return compute(D[s.op].history, s.queue, OPS[s.op].queues, kyiv().date, S.period).me; };
 
@@ -191,7 +196,7 @@ function cloudBox() {
   const c = S.cloud; const any = available.dropbox || available.google;
   if (!c) return any ? `<p>${t('cHelp')}</p><div class="actions">${['dropbox', 'google'].filter((k) => available[k]).map((k) => `<button class="btn" data-cloud="${k}">${t('cLoginTo', { x: cloudName(k) })}</button>`).join('')}</div>${available.google ? `<p class="mute small">${t('cGoogleNote')}</p>` : ''}` : `<p>${t('cHelp')}</p><p class="mute">${t('cSetup')}</p>`;
   const at = c.at ? new Date(c.at).toLocaleString(S.lang === 'ru' ? 'ru-RU' : 'uk-UA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : t('never'); const err = c.err ?? (needsTap(c) && S.dirty ? 'cAgain' : null);
-  return `<p>${t('cOn', { x: cloudName(c.kind), t: at })}</p>${err ? `<p role="alert"><b>${t(err)}</b></p>` : ''}<div class="actions">${err === 'cLogin' ? `<button class="btn" data-cloud="${c.kind}">${t('cLoginTo', { x: cloudName(c.kind) })}</button>` : `<button class="btn sec" data-act="sync">${t('syncNow')}</button>`}<button class="btn txt" data-act="syncoff">${t('cOff')}</button></div><p class="mute small">${t('cOffNote')}</p>`;
+  return `<p>${t('cOn', { x: cloudName(c.kind), t: at })}</p>${err ? `<p role="alert"><b>${t(err)}</b></p>${c.why ? `<p class="mute small why">${esc(c.why)}</p>` : ''}` : ''}<div class="actions">${err === 'cLogin' || err === 'cScope' ? `<button class="btn" data-cloud="${c.kind}">${t('cLoginTo', { x: cloudName(c.kind) })}</button>` : `<button class="btn sec" data-act="sync">${t('syncNow')}</button>`}<button class="btn txt" data-act="syncoff">${t('cOff')}</button></div><p class="mute small">${t('cOffNote')}</p>`;
 }
 function colorBox() {
   const c = S.colors ?? themeColors(); const p = place(); const bits = (p && D[p.op]?.days[kyiv().date]?.[p.queue]) || ''; const demo = /01|10/.test(bits) ? bits : '000000000000111111110000000000001111111100000000';
@@ -332,7 +337,7 @@ const factAct = (d) => {
 };
 
 /* ---------- синхронізація ---------- */
-const ERR = { login: 'cLogin', denied: 'cDenied', popup: 'cPopup', net: 'cNet', file: 'cFile', again: 'cAgain' };
+const ERR = { login: 'cLogin', denied: 'cDenied', popup: 'cPopup', net: 'cNet', file: 'cFile', again: 'cAgain', scope: 'cScope' };
 let syncing = null; let again = false;
 /** tapped — людина натиснула кнопку; інакше це фоновий обмін після зміни чи при запуску. */
 async function autoSync(tapped, changed = !tapped) {
@@ -344,8 +349,8 @@ async function autoSync(tapped, changed = !tapped) {
     try {
       const sig = () => JSON.stringify([S.places, S.facts, S.del]); const before = sig(); const r = await syncCloud(c, { places: S.places, del: S.del, facts: S.facts }, tapped);
       if (sig() === before) { news = JSON.stringify([r.places, r.facts, r.del]) !== before; Object.assign(S, r); S.dirty = false; } else again = true; // поки йшов обмін, щось відмітили
-      Object.assign(c, { at: Date.now(), err: null }); if (tapped) toast(t('cDone'));
-    } catch (e) { c.err = !tapped && ['net', 'again'].includes(e.code) ? (c.err === 'cAgain' ? null : c.err ?? null) : ERR[e.code] ?? 'cNet'; if (tapped) toast(t(c.err)); }
+      Object.assign(c, { at: Date.now(), err: null, why: null }); if (tapped) toast(t('cDone'));
+    } catch (e) { c.err = !tapped && ['net', 'again'].includes(e.code) ? (c.err === 'cAgain' ? null : c.err ?? null) : ERR[e.code] ?? 'cNet'; c.why = c.err && ['net', 'scope'].includes(e.code) && e.message !== e.code ? e.message : null; if (tapped && !(ui.tab === 'settings' && c.err === 'cScope')) toast(t(c.err)); } // довгу підказку вже видно на сторінці
     save();
   })();
   await syncing; syncing = null;
@@ -434,7 +439,8 @@ dlg.addEventListener('keydown', (ev) => {
 });
 document.addEventListener('change', (ev) => { if (ev.target.type === 'color') { save(); keep(`[name=${ev.target.name}]`); }
   if (ev.target.id === 'restore') { restoreFile(ev.target.files[0]); ev.target.value = ''; }
-  if (ev.target.id === 'factp') { ui.factP = ev.target.value; ui.allRows = false; render(); } if (ev.target.id === 'statq') { ui.statSel = ev.target.value; ui.allRows = false; if (D[statTarget().op]?.history) render(); else refresh(); } });
+  if (ev.target.id === 'factp') { ui.factP = ev.target.value; ui.allRows = false; render(); } if (ev.target.id === 'statvs') { ui.vs = ev.target.value; const y = scrollY; render(); scrollTo(0, y); $('#statvs').focus({ preventScroll: true }); }
+  if (ev.target.id === 'statq') { ui.statSel = ev.target.value; ui.allRows = false; if (D[statTarget().op]?.history) render(); else refresh(); } });
 // поки відкрита палітра, фарбуємо наживо, а сторінку не перемальовуємо
 document.addEventListener('input', (ev) => {
   if (ev.target.type !== 'color') return;

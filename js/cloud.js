@@ -10,8 +10,22 @@ const fail = (code, message) => Object.assign(new Error(message ?? code), { code
 const home = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}`;
 const b64 = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const rnd = () => b64(crypto.getRandomValues(new Uint8Array(32)));
-async function call(url, o) {
-  try { return await fetch(url, { cache: 'no-store', ...o }); } catch { throw fail('net'); }
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+/** Запит, який сам повторюється, якщо мережа чи сервер зірвалися випадково. */
+async function call(url, o, tries = 3) {
+  for (let i = 1; ; i += 1) {
+    let r = null; let why = '';
+    try { r = await fetch(url, { cache: 'no-store', ...o }); } catch (e) { why = `${new URL(url).host}: ${e.message}`; }
+    if (r && r.status !== 429 && r.status < 500) return r;
+    if (i >= tries) { if (r) return r; throw fail('net', why); }
+    await wait(500 * 3 ** (i - 1));
+  }
+}
+/** Чому Dropbox відмовив: немає прав у застосунку, вхід недійсний чи щось інше. */
+async function refusal(r) {
+  const text = (await r.text().catch(() => '')).slice(0, 300);
+  if (/scope/i.test(text)) return fail('scope', /'?(files\.content\.(?:read|write))/.exec(text)?.[1] ?? '');
+  return fail(r.status === 401 ? 'login' : 'net', `Dropbox ${r.status}${text ? `: ${text.slice(0, 160)}` : ''}`);
 }
 
 /* ---------- Dropbox: вхід із PKCE, далі доступ подовжується сам ---------- */
@@ -42,20 +56,21 @@ const dropbox = {
     for (let i = 0; ; i += 1) {
       const r = await call(`https://content.dropboxapi.com/2/files/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${await this.token(c)}`, 'Dropbox-API-Arg': JSON.stringify(arg), ...(body ? { 'Content-Type': 'application/octet-stream' } : {}) }, body });
       if (r.status !== 401 || i) return r;
+      if (/scope/.test(await r.clone().text())) return r; // новий токен тут не допоможе
       c.exp = 0;
     }
   },
   async read(c) {
     const r = await this.api(c, 'download', { path: `/${FILE}` });
     if (r.status === 409) return { rev: null, text: null };
-    if (!r.ok) throw fail(r.status === 401 ? 'login' : 'net', `Dropbox ${r.status}`);
+    if (!r.ok) throw await refusal(r);
     const meta = JSON.parse(r.headers.get('dropbox-api-result') ?? '{}');
     return { rev: meta.rev ?? null, text: await r.text() };
   },
   async write(c, text, rev) { // чужі зміни не затираємо: Dropbox відмовить, якщо файл уже новіший
     const r = await this.api(c, 'upload', { path: `/${FILE}`, mode: rev ? { '.tag': 'update', update: rev } : 'add', autorename: false, mute: true }, text);
     if (r.status === 409) throw fail('race');
-    if (!r.ok) throw fail(r.status === 401 ? 'login' : 'net', `Dropbox ${r.status}`);
+    if (!r.ok) throw await refusal(r);
   },
   forget(c) { if (c.access) call('https://api.dropboxapi.com/2/auth/token/revoke', { method: 'POST', headers: { Authorization: `Bearer ${c.access}` } }).catch(() => {}); },
 };

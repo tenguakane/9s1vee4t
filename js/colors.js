@@ -30,8 +30,8 @@ export function derive({ lit, dark }, page, night, now) {
  
   const line = [now, '#E5312B', '#FFFFFF', '#13213F', '#00B4FF'].find((c) => far(c, lit) > 0.2 && far(c, dark) > 0.2) ?? now; const may = mix(lit, dark, 0.5);
   return {
-    lit, lit2: mix(lit, '#ffffff', 0.45), 'lit-frame': mix(lit, '#000000', 0.55), 'lit-ink': ink(lit),
-    dark, dark2: mix(dark, '#ffffff', 0.2), 'dark-frame': night ? mix(dark, '#ffffff', 0.42) : mix(dark, '#000000', 0.4), 'dark-ink': ink(dark),
+    lit, 'lit-frame': mix(lit, '#000000', 0.55), 'lit-ink': ink(lit),
+    dark, 'dark-frame': night ? mix(dark, '#ffffff', 0.42) : mix(dark, '#000000', 0.4), 'dark-ink': ink(dark),
     maybe: may, 'maybe-ink': ink(may), out, g1: out, g2: step(20, 0.25), g3: step(40, 0.5), gain: visible(lit, page), now: line, 'now-edge': lum(line) < 0.4 ? '#FFFFFF' : '#000000',
   };
 }
@@ -41,8 +41,7 @@ export function applyColors(colors) {
   const key = colors ? `${root.dataset.look}|${root.dataset.theme}|${colors.lit}|${colors.dark}` : ''; if (key === last) return; last = key;
   for (const k of set) root.style.removeProperty(`--${k}`);
   set = []; delete root.dataset.own; if (!colors) return; root.dataset.own = '';
-  const flat = !root.dataset.theme.startsWith('glass'); // рівна фарба без переходів
-  for (const [k, w] of Object.entries(derive(colors, css('--page'), root.dataset.look === 'night', css('--now')))) { const v = flat && k === 'lit2' ? colors.lit : flat && k === 'dark2' ? colors.dark : w; root.style.setProperty(`--${k}`, v); set.push(k); }
+  for (const [k, v] of Object.entries(derive(colors, css('--page'), root.dataset.look === 'night', css('--now')))) { root.style.setProperty(`--${k}`, v); set.push(k); }
 }
 export const themeColors = () => ({ lit: css('--lit').toLowerCase(), dark: css('--dark').toLowerCase() });
 export const okColor = (c) => /^#[0-9a-f]{6}$/i.test(c ?? '');
