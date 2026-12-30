@@ -1,6 +1,6 @@
 import { OPS, addDays, hhmm, hoursOff, kyiv, kyivMs, mergeSources, parseGpv, parseHistory, parseSlots, timeline } from './core.js';
 import { dateStr, dur, hrs, lang, setLang, t } from './i18n.js';
-import { VIEWS, bindTips, esc, offText, strip } from './views.js';
+import { VIEWS, bindTips, donut, esc, offText, strip } from './views.js';
 import { compute, csv, statsPage, table } from './stats.js';
 import { addrIndex, cityStreets, findHouses, findStreets, recheck, streetHouses } from './addr.js';
 import { fromFile, mergePlaces, packLink, restore, toFile, unpackLink } from './sync.js';
@@ -16,11 +16,11 @@ const main = $('#main'); const dlg = $('#dialog');
 
 /* ---------- стан на пристрої ---------- */
 const KEY = 'svitlo.v1';
-const S = { places: [], del: {}, active: null, view: 'house', lang: navigator.language?.startsWith('ru') ? 'ru' : 'uk', theme: 'auto', light: 'sun', dark: 'night', colors: null, period: '30', cloud: null, dirty: false, seen: {}, power: {}, moved: {}, facts: [], statMode: 'plan' };
+const S = { places: [], del: {}, active: null, lang: navigator.language?.startsWith('ru') ? 'ru' : 'uk', theme: 'auto', light: 'sun', dark: 'night', colors: null, period: '30', cloud: null, dirty: false, seen: {}, moved: {}, facts: [], statMode: 'plan' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* приватний режим */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* приватний режим */ } };
-const ui = { tab: ['stats', 'places', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'now', statSel: null, sort: { key: 'date', dir: -1 }, allRows: false, installer: null, busy: false, wake: true };
-delete S.sync;
+const ui = { tab: ['stats', 'places', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'now', statSel: null, sort: { key: 'date', dir: -1 }, allRows: false, installer: null, busy: false, view: 'dial' }; // щоразу відкривається годинник
+for (const k of ['sync', 'view', 'power']) delete S[k];
 if (S.colors && !(okColor(S.colors.lit) && okColor(S.colors.dark))) S.colors = null;
 S.facts = S.facts.map(cleanFact).filter(Boolean);
 if (!LIGHT[S.light]) S.light = 'sun';
@@ -147,25 +147,18 @@ function nowPage() {
   const p = place();
   if (!p) {
     chrome('on');
-    main.innerHTML = `<div class="hero"><div class="hero-in"><div class="welcome"><h1>${t('hello')}</h1><p>${t('helloSub')}</p><button class="btn" data-act="add">${t('add')}</button></div><div class="stage"><div class="hbox" style="max-width:430px;margin:0 auto">${VIEWS.house[1] && demoHouse()}</div></div></div></div>`;
+    main.innerHTML = `<div class="hero"><div class="hero-in"><div class="welcome"><h1>${t('hello')}</h1><p>${t('helloSub')}</p><button class="btn" data-act="add">${t('add')}</button></div><div class="stage"><div class="hbox">${donut(D.dtek?.days[kyiv().date]?.['4.1'] ?? null, t('today'), kyiv().min)}</div></div></div></div>`;
     return;
   }
   const c = ctx(p); const st = status(c); chrome(st.power);
   if (!D[p.op]) { main.innerHTML = '<div class="hero" style="min-height:80dvh"></div>'; return; }
-  // світло повернулося з минулого разу, коли сюди дивилися: вікна загоряються знизу вгору
-  if (S.power[p.id] !== st.power) { if (S.power[p.id] === 'off' && st.power === 'on') ui.wake = 'light'; S.power[p.id] = st.power; save(); }
-  const views = Object.entries(VIEWS).filter(([k]) => k !== 'mine' || S.places.length > 1); const v = views.find(([k]) => k === S.view) ?? views[0];
+  const views = Object.entries(VIEWS).filter(([k]) => k !== 'mine' || S.places.length > 1); const v = views.find(([k]) => k === ui.view) ?? views[0];
   const d = D[p.op]; const tm = (ms) => { const k = kyiv(ms); return `${k.date === c.today ? '' : `${dateStr(k.date, { day: 'numeric', month: 'short' })} `}${hhmm(k.min)}`; };
   main.innerHTML = `<div class="hero"><div class="hero-in"><div class="status"><h1>${st.title}</h1><p class="next">${st.html}</p></div>
-<div class="stage"><div class="seg" role="group">${views.map(([k, x]) => `<button data-view="${k}" aria-pressed="${k === v[0]}">${t(x[0])}</button>`).join('')}</div><div id="view">${v[1][1](c, ui.wake)}</div></div>
+<div class="stage"><div class="seg" role="group">${views.map(([k, x]) => `<button data-view="${k}" aria-pressed="${k === v[0]}">${t(x[0])}</button>`).join('')}</div><div id="view">${v[1][1](c)}</div></div>
 <div class="side"><div class="facts">${facts(c)}</div>${factBlock(c, p)}</div></div></div>
 <div class="notes">${notes(c, p)}</div>
 <div class="foot"><p>${d.pub ? `${t('updated', { a: tm(d.pub), b: tm(d.checked) })} ` : ''}${t('sched')}</p><div class="actions"><button class="btn sec" data-act="refresh">${t('refresh')}</button>${c.bits(c.today) ? `<button class="btn" data-act="shareday">${t('shareDay')}</button>` : ''}</div></div>`;
-  ui.wake = false;
-}
-function demoHouse() {
-  const c = { today: kyiv().date }; const b = D.dtek?.days[c.today]?.['4.1']; const n = kyiv();
-  return VIEWS.house[1]({ bits: (d) => (d === c.today ? b ?? null : null), today: c.today, tomorrow: '', nowMin: n.min, queue: '4.1' }, true).replace(/<div class="hbox"><h3>[^]*?<\/h3>/, '<div class="hbox">').split('<div class="hbox">').slice(0, 2).join('<div class="hbox">').concat('</div>');
 }
 const bitsOf = (d, op, q) => D[op]?.days[d]?.[q] ?? null;
 function factBlock(c, p) {
@@ -301,7 +294,7 @@ function saveForm() {
   const name = ($('[name=name]', dlg)?.value.trim() || F.house && `${F.street}, ${F.house}` || t('names').split(',')[0]).slice(0, 40); const addr = F.mode === 'addr';
   const p = { id: F.id ?? Math.random().toString(36).slice(2, 7), name, op: F.op, queue: F.queue, city: addr ? F.city : '', street: addr ? F.street : '', house: addr ? F.house : '', m: Date.now() };
   const i = S.places.findIndex((x) => x.id === p.id); if (S.places[i]?.h) p.h = S.places[i].h; if (i >= 0) p.m = Math.max(p.m, S.places[i].m + 1); if (i < 0) S.places.push(p); else S.places[i] = p;
-  delete S.moved[p.id]; S.active = p.id; if (i < 0) { ui.tab = 'now'; ui.wake = true; } save(); dlg.close(); toast(t('added')); render(); refresh(); autoSync();
+  delete S.moved[p.id]; S.active = p.id; if (i < 0) { ui.tab = 'now'; } save(); dlg.close(); toast(t('added')); render(); refresh(); autoSync();
 }
 
 /* ---------- відмітки «як було насправді» ---------- */
@@ -409,7 +402,7 @@ document.addEventListener('click', (ev) => {
   else if (d.smode) { S.statMode = d.smode; ui.allRows = false; save(); render(); }
   else if (d.tab) { ui.tab = d.tab; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); setTimeout(() => main.classList.remove('enter'), 1400); history.replaceState(null, '', d.tab === 'now' ? location.pathname : `#${d.tab}`); scrollTo(0, 0); render(); if (d.tab === 'stats' && !D[statTarget().op]) refresh(); }
   else if (d.place) { S.active = d.place; ui.tab = 'now'; ui.statSel = null; history.replaceState(null, '', location.pathname); save(); render(); }
-  else if (d.view) { S.view = d.view; save(); const x = scrollX; const y = scrollY; render(); scrollTo(x, y); $(`[data-view=${d.view}]`).focus({ preventScroll: true }); }
+  else if (d.view) { ui.view = d.view; const x = scrollX; const y = scrollY; render(); scrollTo(x, y); $(`[data-view=${d.view}]`).focus({ preventScroll: true }); }
   else if (d.period) { S.period = d.period; ui.allRows = false; save(); render(); }
   else if (d.sort) { ui.sort = { key: d.sort, dir: ui.sort.key === d.sort ? -ui.sort.dir : -1 }; redrawTable(); $(`[data-sort=${d.sort}]`).focus(); }
   else if (d.set) { const [k, v] = d.set.split(':'); S[k] = v; if (k === 'lang') setLang(v); else ui.preview = null; save(); keep(`[data-set="${d.set}"]`); }
