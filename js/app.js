@@ -1,5 +1,5 @@
 import { OPS, addDays, hhmm, hoursOff, kyiv, kyivMs, mergeSources, parseGpv, parseHistory, parseSlots, timeline } from './core.js';
-import { dateStr, dur, lang, setLang, t } from './i18n.js';
+import { dateStr, dur, hrs, lang, setLang, t } from './i18n.js';
 import { VIEWS, bindTips, esc, offText, strip } from './views.js';
 import { compute, csv, statsPage, table } from './stats.js';
 import { addrIndex, cityStreets, findHouses, findStreets, recheck, streetHouses } from './addr.js';
@@ -16,10 +16,10 @@ const main = $('#main'); const dlg = $('#dialog');
 
 /* ---------- стан на пристрої ---------- */
 const KEY = 'svitlo.v1';
-const S = { places: [], del: {}, active: null, view: 'house', lang: navigator.language?.startsWith('ru') ? 'ru' : 'uk', theme: 'auto', light: 'sun', dark: 'night', colors: null, period: '30', cloud: null, dirty: false, seen: {}, moved: {}, facts: [], statMode: 'plan' };
+const S = { places: [], del: {}, active: null, view: 'house', lang: navigator.language?.startsWith('ru') ? 'ru' : 'uk', theme: 'auto', light: 'sun', dark: 'night', colors: null, period: '30', cloud: null, dirty: false, seen: {}, power: {}, moved: {}, facts: [], statMode: 'plan' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* приватний режим */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* приватний режим */ } };
-const ui = { tab: ['stats', 'places'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'now', statSel: null, sort: { key: 'date', dir: -1 }, allRows: false, installer: null, busy: false, wake: true };
+const ui = { tab: ['stats', 'places', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'now', statSel: null, sort: { key: 'date', dir: -1 }, allRows: false, installer: null, busy: false, wake: true };
 delete S.sync;
 if (S.colors && !(okColor(S.colors.lit) && okColor(S.colors.dark))) S.colors = null;
 S.facts = S.facts.map(cleanFact).filter(Boolean);
@@ -95,31 +95,37 @@ function facts(c) {
   const a = c.bits(c.today); const b = c.bits(c.tomorrow); if (!a && !b) return '';
   const out = [];
   if (a) {
-    const h = hoursOff(a); const second = b ? (hoursOff(b) ? t('factOffT', { x: dur(hoursOff(b) * 60) }) : t('factT0')) : t('factTq');
-    out.push(`${h ? t('factOff', { x: dur(h * 60) }) : t('factClean')}, ${second}.`);
+    const h = hoursOff(a); const second = b ? (hoursOff(b) ? t('factOffT', { x: hrs(hoursOff(b)) }) : t('factT0')) : t('factTq');
+    out.push(`${h ? t('factOff', { x: hrs(h) }) : t('factClean')}, ${second}.`);
   }
   const lit = c.tl.filter((x, i) => x.state === '0' && c.tl[i + 1]?.state != null).map((x) => ({ a: Math.max(x.a, c.ms), b: x.b })).sort((p, q) => q.b - q.a - (p.b - p.a))[0];
-  if (lit) { const f = kyiv(lit.a); const e = kyiv(lit.b); out.push(`${t('window', { x: `${f.date === c.today ? '' : t('tomorrowW')}${hhmm(f.min)}–${hhmm(e.min)}, ${dur((lit.b - lit.a) / 6e4)}` })}.`); }
+  if (lit) {
+    const f = kyiv(lit.a); const e = kyiv(lit.b); const min = Math.round((lit.b - lit.a) / 6e4); const word = (d) => t(d === c.today ? 'todayW' : 'tomorrowW');
+    const end = e.date === f.date ? `–${hhmm(e.min)}` : e.min === 0 ? '–24:00' : ` – ${word(e.date)}${hhmm(e.min)}`; // опівночі доба ще та сама
+    out.push(`${t('window', { x: `${word(f.date)}${hhmm(f.min)}${end}, ${min % 30 ? dur(min) : hrs(min / 60)}` })}.`);
+  }
   return out.map((x) => `<p>${x}</p>`).join('');
 }
 
 /* ---------- екрани ---------- */
 const ICON = {
-  now: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V5l8-3 8 3v16zM9 9h2M13 9h2M9 13h2M13 13h2M10 21v-4h4v4"/></svg>',
-  stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M6 18v-6M11 18V6M16 18v-9M20 18v-3"/></svg>',
-  places: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  now: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 21V5l8-3 8 3v16zM9 9h2M13 9h2M9 13h2M13 13h2M10 21v-4h4v4"/></svg>',
+  stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 21h18M6 18v-6M11 18V6M16 18v-9M20 18v-3"/></svg>',
+  places: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.8"/><circle cx="9" cy="17" r="2.8"/></svg>',
 };
+const TABS = Object.keys(ICON);
+const late = () => { const m = kyiv().min; return m >= 22 * 60 || m < 7 * 60; }; // уночі яскравий екран сліпить, навіть коли світло є
 function chrome(power) {
-  if (ui.tab !== 'places') ui.preview = null;
-  const look = ui.preview ?? (S.theme === 'dark' || (S.theme === 'auto' && power === 'off') ? 'night' : 'day');
+  if (ui.tab !== 'settings') ui.preview = null;
+  const look = ui.preview ?? (S.theme === 'dark' || (S.theme === 'auto' && (power === 'off' || late())) ? 'night' : 'day');
   const theme = look === 'night' ? S.dark : S.light;
   Object.assign(document.documentElement.dataset, { look, theme }); if (S.last !== `${look}:${theme}` && !ui.preview) { S.last = `${look}:${theme}`; save(); } document.body.dataset.power = power;
   applyColors(S.colors);
   $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--sky').trim();
   document.title = t('app');
-  $('#tabs').style.setProperty('--at', ['now', 'stats', 'places'].indexOf(ui.tab));
-  $('#tabs').innerHTML = ['now', 'stats', 'places'].map((k) => `<button data-tab="${k}"${ui.tab === k ? ' aria-current="page"' : ''}>${ICON[k]}${t(k)}</button>`).join('');
-  $('#plates').innerHTML = S.places.length ? `${S.places.map((p) => `<button class="plate" data-place="${p.id}" aria-pressed="${p.id === place()?.id && ui.tab === 'now'}"><b class="num">${p.queue}</b>${esc(p.name)}</button>`).join('')}<button class="plate plus" data-act="add" aria-label="${t('add')}">+</button>` : `<span class="plate" style="box-shadow:none;padding-left:0"><b>${t('app')}</b></span>`;
+  $('#tabs').innerHTML = TABS.map((k) => `<button data-tab="${k}"${ui.tab === k ? ' aria-current="page"' : ''}>${ICON[k]}${t(k)}</button>`).join('');
+  $('#plates').innerHTML = S.places.length ? `${S.places.map((p) => `<button class="plate" data-place="${p.id}" aria-pressed="${p.id === place()?.id && ui.tab === 'now'}"><b class="num">${p.queue}</b>${esc(p.name)}</button>`).join('')}<button class="plate plus" data-act="add" aria-label="${t('add')}">+</button>` : `<span class="plate app"><b>${t('app')}</b></span>`;
 }
 function notes(c, p) {
   const out = []; const d = D[p.op];
@@ -146,10 +152,13 @@ function nowPage() {
   }
   const c = ctx(p); const st = status(c); chrome(st.power);
   if (!D[p.op]) { main.innerHTML = '<div class="hero" style="min-height:80dvh"></div>'; return; }
+  // світло повернулося з минулого разу, коли сюди дивилися: вікна загоряються знизу вгору
+  if (S.power[p.id] !== st.power) { if (S.power[p.id] === 'off' && st.power === 'on') ui.wake = 'light'; S.power[p.id] = st.power; save(); }
   const views = Object.entries(VIEWS).filter(([k]) => k !== 'mine' || S.places.length > 1); const v = views.find(([k]) => k === S.view) ?? views[0];
   const d = D[p.op]; const tm = (ms) => { const k = kyiv(ms); return `${k.date === c.today ? '' : `${dateStr(k.date, { day: 'numeric', month: 'short' })} `}${hhmm(k.min)}`; };
-  main.innerHTML = `<div class="hero"><div class="hero-in"><div class="status"><h1>${st.title}</h1><p class="next">${st.html}</p><div class="facts">${facts(c)}</div>${factBlock(c, p)}</div>
-<div class="stage"><div class="seg" role="group">${views.map(([k, x]) => `<button data-view="${k}" aria-pressed="${k === v[0]}">${t(x[0])}</button>`).join('')}</div><div id="view">${v[1][1](c, ui.wake)}</div></div></div></div>
+  main.innerHTML = `<div class="hero"><div class="hero-in"><div class="status"><h1>${st.title}</h1><p class="next">${st.html}</p></div>
+<div class="stage"><div class="seg" role="group">${views.map(([k, x]) => `<button data-view="${k}" aria-pressed="${k === v[0]}">${t(x[0])}</button>`).join('')}</div><div id="view">${v[1][1](c, ui.wake)}</div></div>
+<div class="side"><div class="facts">${facts(c)}</div>${factBlock(c, p)}</div></div></div>
 <div class="notes">${notes(c, p)}</div>
 <div class="foot"><p>${d.pub ? `${t('updated', { a: tm(d.pub), b: tm(d.checked) })} ` : ''}${t('sched')}</p><div class="actions"><button class="btn sec" data-act="refresh">${t('refresh')}</button>${c.bits(c.today) ? `<button class="btn" data-act="shareday">${t('shareDay')}</button>` : ''}</div></div>`;
   ui.wake = false;
@@ -180,7 +189,7 @@ function statsScreen() {
   const s = statTarget(); const h = D[s.op]?.history; const p = place(); chrome(p && D[p.op] ? status(ctx(p)).power : 'on');
   if (!h) { main.innerHTML = `<div class="page"><p>${D[s.op] ? t('histErr') : ''}</p></div>`; return; }
   const mine = S.places.map((x) => ({ v: `${x.op}:${x.queue}`, l: `${x.name}, ${x.queue}` })); const rest = Object.entries(OPS).flatMap(([op, o]) => o.queues.map((q) => ({ v: `${op}:${q}`, l: `${t(op === 'dtek' ? 'opDtek' : 'opCek')} ${q}` })));
-  main.innerHTML = statsPage({ head: S.places.length ? modeSwitch('plan') : '', history: h, options: [...mine, ...rest.filter((r) => !mine.some((m) => m.v === r.v))], sel: s.v, queues: OPS[s.op].queues, op: s.op, queue: s.queue, today: kyiv().date, period: S.period, sort: ui.sort, allRows: ui.allRows, width: document.documentElement.clientWidth - (document.documentElement.dataset.theme.startsWith('glass') ? 44 : 0) });
+  main.innerHTML = statsPage({ head: S.places.length ? modeSwitch('plan') : '', history: h, options: [...mine, ...rest.filter((r) => !mine.some((m) => m.v === r.v))], sel: s.v, queues: OPS[s.op].queues, op: s.op, queue: s.queue, today: kyiv().date, now: kyiv(), period: S.period, sort: ui.sort, allRows: ui.allRows, width: document.documentElement.clientWidth - (document.documentElement.dataset.theme.startsWith('glass') ? 44 : 0) });
 }
 const statRows = () => { const s = statTarget(); return compute(D[s.op].history, s.queue, OPS[s.op].queues, kyiv().date, S.period).me; };
 
@@ -199,29 +208,45 @@ function colorBox() {
 }
 async function placesPage() {
   const p = place(); chrome(p && D[p.op] ? status(ctx(p)).power : 'on');
-  if (available.google) preloadGoogle().catch(() => {});
   const { default: qrcode } = await import('./qrcode.mjs'); if (ui.tab !== 'places') return;
   let qr = '';
   if (S.places.length) { const q = qrcode(0, 'L'); q.addData(packLink(S.places)); q.make(); qr = `<div class="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div>`; }
   const pages = !!ownRaw() || location.protocol === 'https:'; const ics = p && new URL(`data/ics/${p.op}-${p.queue}.ics`, location.href).href.split('#')[0]; const web = ics?.replace(/^https?/, 'webcal');
-  const seg = (name, val, list) => `<div class="seg" role="group">${list.map(([v, l]) => `<button data-set="${name}:${v}" aria-pressed="${v === val}">${l}</button>`).join('')}</div>`;
-  const swatches = (kind, list) => `<div class="themes" role="group">${Object.entries(list).map(([id, n]) => `<button class="th" data-th="${kind}:${id}" aria-pressed="${S[kind] === id}">${sample(id)}<span>${n[S.lang === 'ru' ? 1 : 0]}</span></button>`).join('')}</div>`;
-  const a = (u, n) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`;
   main.innerHTML = `<div class="page panel"><section><div class="bar"><h2>${t('places')}</h2><button class="btn" data-act="add">${t('add')}</button></div>
 <div class="plist">${S.places.map((x) => `<div class="pl"><div class="no num">${x.queue}</div><div class="tx"><h3>${esc(x.name)}</h3><p class="mute">${esc([x.city, x.street, x.house].filter(Boolean).join(', ') || t('queueShort', { q: x.queue }))} (${t(x.op === 'dtek' ? 'opDtek' : 'opCek')})</p></div><div class="actions"><button class="btn txt" data-edit="${x.id}">${t('edit')}</button><button class="btn txt" data-del="${x.id}">${t('del')}</button></div></div>`).join('')}</div></section>
 <div class="settings">
 <section><h2>${t('devices')}</h2>${qr ? `<p>${t('qrHelp')}</p>${qr}<button class="btn sec" data-act="copylink">${t('copyLink')}</button>` : ''}
-<form data-form="import"><div class="inline"><label class="field"><span>${t('paste')}</span><input name="link" autocomplete="off" inputmode="url"></label><button class="btn sec">${t('importB')}</button></div><p class="mute small" style="margin-top:8px">${t('pasteIos')}</p></form></section>
-<section id="cloud"><h2>${t('cTitle')}</h2>${cloudBox()}<div class="copy"><p class="small">${t('cCopy')}</p><div class="actions"><button class="btn txt" data-act="backup">${t('cBackup')}</button><label class="btn txt" tabindex="0">${t('cRestore')}<input type="file" id="restore" accept=".json,application/json" hidden></label></div></div></section>
+<form data-form="import"><div class="inline"><label class="field"><span>${t('paste')}</span><input name="link" autocomplete="off" inputmode="url"></label><button class="btn sec">${t('importB')}</button></div><p class="mute small" style="margin-top:8px">${t('pasteIos')}</p></form><button class="btn txt" data-tab="settings">${t('cElse')}</button></section>
 <section><h2>${t('calendar')}</h2><p>${t('calHelp')}</p>${p ? (pages ? `<div class="actions"><a class="btn sec" href="${web}">${t('calApple')}</a><a class="btn sec" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(web)}" target="_blank" rel="noopener">${t('calGoogle')}</a></div><p class="mute small">${esc(p.name)}, ${t('queueShort', { q: p.queue })}. ${t('calLag')}</p>` : `<p class="mute">${t('calPages')}</p>`) : ''}</section>
-<section><h2>${t('install')}</h2>${ui.installer ? `<button class="btn" data-act="install">${t('installB')}</button>` : `<p>${t('installAnd')}</p><p>${t('installIos')}</p>`}</section>
-<section class="wide" id="colors">${colorBox()}</section>
-<section class="wide" id="look"><h2>${t('look')}</h2>${seg('theme', S.theme, [['auto', t('thAuto')], ['light', t('thLight')], ['dark', t('thDark')]])}<p class="mute small">${t('thHelp')}</p>
-${S.theme !== 'light' ? `<h3>${t('darkOnes')}</h3>${swatches('dark', DARK)}` : ''}${S.theme !== 'dark' ? `<h3>${t('lightOnes')}</h3>${swatches('light', LIGHT)}` : ''}<h3>${t('lang')}</h3>${seg('lang', S.lang, [['uk', 'Українська'], ['ru', 'Русский']])}</section>
-<section><h2>${t('about')}</h2><p>${t('aboutText', { a: a('https://github.com/uapowerguardkit/outage-data-ua', 'outage-data-ua'), b: a('https://github.com/termit-uanic/wattlo-data', 'wattlo-data'), e: a('https://github.com/AlexSoft132/outage-data', 'outage-data'), c: a('https://svitlobot.in.ua', 'Світлобот (CC BY 4.0)'), d: a('https://github.com/vkardin/koly', 'Koly') })}</p><div class="actions"><a href="${OPS.dtek.site}" target="_blank" rel="noopener">${t('opDtek')}</a><a href="${OPS.cek.site}" target="_blank" rel="noopener">${t('opCek')}</a></div></section>
 </div></div>`;
 }
-function render() { if (ui.tab === 'now') nowPage(); else if (ui.tab === 'stats') statsScreen(); else placesPage(); }
+function settingsPage() {
+  const p = place(); chrome(p && D[p.op] ? status(ctx(p)).power : 'on');
+  if (available.google) preloadGoogle().catch(() => {});
+  const seg = (name, val, list) => `<div class="seg" role="group">${list.map(([v, l]) => `<button data-set="${name}:${v}" aria-pressed="${v === val}">${l}</button>`).join('')}</div>`;
+  const swatches = (kind, list) => `<div class="themes ${kind}" role="group">${Object.entries(list).map(([id, n]) => `<button class="th" data-th="${kind}:${id}" aria-pressed="${S[kind] === id}">${sample(id)}<span>${n[S.lang === 'ru' ? 1 : 0]}</span></button>`).join('')}</div>`;
+  const a = (u, n) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`;
+  main.innerHTML = `<div class="page panel"><div class="settings">
+<section class="wide" id="look"><h2>${t('look')}</h2>${seg('theme', S.theme, [['auto', t('thAuto')], ['light', t('thLight')], ['dark', t('thDark')]])}<p class="mute small">${t('thHelp')}</p>
+${S.theme !== 'light' ? `<h3>${t('darkOnes')}</h3>${swatches('dark', DARK)}` : ''}${S.theme !== 'dark' ? `<h3>${t('lightOnes')}</h3>${swatches('light', LIGHT)}` : ''}</section>
+<section class="wide" id="colors">${colorBox()}</section>
+<section id="cloud"><h2>${t('cTitle')}</h2>${cloudBox()}<div class="copy"><p class="small">${t('cCopy')}</p><div class="actions"><button class="btn txt" data-act="backup">${t('cBackup')}</button><label class="btn txt" tabindex="0">${t('cRestore')}<input type="file" id="restore" accept=".json,application/json" hidden></label></div></div></section>
+<div class="stack"><section><h2>${t('lang')}</h2>${seg('lang', S.lang, [['uk', 'Українська'], ['ru', 'Русский']])}</section>
+<section><h2>${t('install')}</h2>${ui.installer ? `<button class="btn" data-act="install">${t('installB')}</button>` : `<p>${t('installAnd')}</p><p>${t('installIos')}</p>`}</section></div>
+<section class="wide"><h2>${t('about')}</h2><p>${t('aboutText', { a: a('https://github.com/uapowerguardkit/outage-data-ua', 'outage-data-ua'), b: a('https://github.com/termit-uanic/wattlo-data', 'wattlo-data'), e: a('https://github.com/AlexSoft132/outage-data', 'outage-data'), c: a('https://svitlobot.in.ua', 'Світлобот (CC BY 4.0)'), d: a('https://github.com/vkardin/koly', 'Koly') })}</p><div class="actions"><a href="${OPS.dtek.site}" target="_blank" rel="noopener">${t('opDtek')}</a><a href="${OPS.cek.site}" target="_blank" rel="noopener">${t('opCek')}</a></div></section>
+</div></div>`;
+}
+/* Ряди, що гортаються вбік: після перемальовування лишаються там, де були, а вперше показують вибране. */
+const SIDEWAYS = ['.stage .seg', '.houses', '.themes.dark', '.themes.light'];
+function edges() { document.querySelectorAll('.seg').forEach((e) => e.toggleAttribute('data-more', e.scrollWidth - e.clientWidth - e.scrollLeft > 2)); }
+function render() {
+  const at = SIDEWAYS.map((s) => $(s)?.scrollLeft); const done = { now: nowPage, stats: statsScreen, places: placesPage, settings: settingsPage }[ui.tab]();
+  SIDEWAYS.forEach((s, i) => {
+    const e = $(s); if (!e) return; const on = $('[aria-pressed=true]', e);
+    e.scrollLeft = at[i] ?? (on ? on.offsetLeft - (e.clientWidth - on.offsetWidth) / 2 : 0);
+  });
+  edges(); return done;
+}
 
 /* ---------- форма адреси ---------- */
 const F = {};
@@ -235,7 +260,7 @@ async function drawForm() {
   f.innerHTML = `<h2>${t(F.id ? 'edit' : 'add')}</h2>${F.mode === 'addr' ? `
 <label class="field"><span>${t('city')}</span><select name="city">${cities.map(([c]) => `<option${c === F.city ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
 <label class="field"><span>${t('street')}</span><input name="street" value="${esc(F.street)}" placeholder="${t('streetPh')}" autocomplete="off"></label><div id="streets"></div><div id="houses"></div>
-<div id="found"></div><p class="mute small" style="margin-top:18px">${t('addrNote', { n: idx.houses.toLocaleString(lang()), d: dateStr(idx.asOf) })}</p>
+<div id="found"></div><p class="mute small" style="margin-top:16px">${t('addrNote', { n: idx.houses.toLocaleString(lang()), d: dateStr(idx.asOf) })}</p>
 <button class="btn txt" data-f="manual">${t('manual')}</button>` : `
 <p>${t('manualHelp')} <a href="${OPS[F.op].site}" target="_blank" rel="noopener">${t('official')}</a></p>
 <div class="field" style="margin-top:16px"><span>${t('operator')}</span><div class="panel"><div class="seg">${['dtek', 'cek'].map((o) => `<button data-fop="${o}" aria-pressed="${o === F.op}">${t(o === 'dtek' ? 'opDtek' : 'opCek')}</button>`).join('')}</div></div></div>
@@ -245,7 +270,7 @@ async function drawForm() {
 }
 function drawFound() {
   const box = $('#found', dlg); if (!box) return; const btn = $('[data-f=save]', dlg); btn.disabled = !F.queue;
-  const pick = F.options?.length > 1 ? `<p style="margin-top:18px">${t('twoQ')}</p><div class="chips num">${F.options.map((o) => `<button data-fo="${o.op}:${o.queue}" aria-pressed="${o.queue === F.queue && o.op === F.op}">${o.queue}${F.options.some((x) => x.op !== o.op) ? ` ${t(o.op === 'dtek' ? 'opDtek' : 'opCek')}` : ''}</button>`).join('')}</div>` : '';
+  const pick = F.options?.length > 1 ? `<p style="margin-top:16px">${t('twoQ')}</p><div class="chips num">${F.options.map((o) => `<button data-fo="${o.op}:${o.queue}" aria-pressed="${o.queue === F.queue && o.op === F.op}">${o.queue}${F.options.some((x) => x.op !== o.op) ? ` ${t(o.op === 'dtek' ? 'opDtek' : 'opCek')}` : ''}</button>`).join('')}</div>` : '';
   const old = $('[name=name]', box)?.value; if (old != null) F.name = old;
   box.innerHTML = pick + (F.queue ? `<div class="found pl" style="border:0;padding:0"><div class="no num">${F.queue}</div><div><b>${t('queue', { q: F.queue })}</b>, ${t(F.op === 'dtek' ? 'opDtek' : 'opCek')}</div></div>
 <label class="field" style="margin-top:16px"><span>${t('name')}</span><input name="name" maxlength="40" value="${esc(F.name)}" placeholder="${t('names').split(',')[0]}"></label><div class="chips">${t('names').split(',').map((n) => `<button data-fn="${n}">${n}</button>`).join('')}</div>` : '');
@@ -264,6 +289,7 @@ async function pickStreet(s, houseNo) {
 }
 function drawHouses(q) {
   const list = findHouses(F.houses, q); const names = [...new Set(list.map((h) => h.house))]; const box = $('#hchips', dlg);
+  if (F.house && names.includes(F.house)) { box.innerHTML = ''; return; } // вже вибрано, номер видно в полі
   box.innerHTML = names.length ? names.slice(0, 80).map((h) => `<button data-house="${esc(h)}" aria-pressed="${h === F.house}">${esc(h)}</button>`).join('') : `<p class="small">${t('noHouse')}</p>`;
 }
 function pickHouse(h) {
@@ -299,7 +325,7 @@ function readFact() { const q = (n) => $(`[name=${n}]`, dlg); if (!q('fa')) retu
 function drawFact() {
   const max = toInput(Date.now()); const val = (ms) => (Number.isFinite(ms) ? toInput(ms) : '');
   dlg.innerHTML = `<div class="form panel"><h2>${t('fTitle')}</h2><p>${esc(G.p.name)}. ${G.plan ? `${t('fPlanIs', { x: `${dateStr(kyiv(G.plan.a).date)}, ${span(G.plan.a, G.plan.b)}` })}` : ''}</p>
-${G.plan ? `<div class="seg" role="group" style="margin:18px 0">${[[0, 'fWas'], [1, 'fNo']].map(([v, l]) => `<button data-gn="${v}" aria-pressed="${!!v === G.n}">${t(l)}</button>`).join('')}</div>` : '<div style="height:18px"></div>'}
+${G.plan ? `<div class="seg" role="group" style="margin:16px 0">${[[0, 'fWas'], [1, 'fNo']].map(([v, l]) => `<button data-gn="${v}" aria-pressed="${!!v === G.n}">${t(l)}</button>`).join('')}</div>` : '<div style="height:16px"></div>'}
 ${G.n ? '' : `<label class="field"><span>${t('fFrom')}</span><input type="datetime-local" name="fa" value="${val(G.a)}" max="${max}"></label><label class="field"><span>${t('fTo')}</span><input type="datetime-local" name="fb" value="${val(G.b)}" max="${max}"${G.b === null ? ' disabled' : ''}></label><label class="check"><input type="checkbox" name="still"${G.b === null ? ' checked' : ''}>${t('fStill')}</label>`}
 <p role="alert" class="err">${G.err ? t(G.err) : ''}</p><div class="actions"><button class="btn" data-g="save">${t('save')}</button><button class="btn sec" data-g="close">${t('cancel')}</button>${G.id ? `<button class="btn txt" data-g="del">${t('del')}</button>` : ''}</div></div>`;
 }
@@ -331,7 +357,7 @@ async function autoSync(tapped, changed = !tapped) {
   })();
   await syncing; syncing = null;
   if (S.cloud !== c) return;
-  if (news) await refresh(); else if (ui.tab === 'places' && !dlg.open) keep(); else if (tapped && ui.tab === 'now') render();
+  if (news) await refresh(); else if (ui.tab === 'settings' && !dlg.open) keep(); else if (tapped && ui.tab === 'now') render();
   if (again) { again = false; autoSync(false); }
 }
 async function connect(kind) {
@@ -357,7 +383,7 @@ async function checkMoves() { // раз на добу звіряє збереж�
 }
 
 /* ---------- події ---------- */
-async function keep(sel) { const y = scrollY; const typed = $('[name=link]')?.value; await placesPage(); scrollTo(0, y); if (typed) $('[name=link]').value = typed; if (sel) $(sel)?.focus({ preventScroll: true }); }
+async function keep(sel) { const y = scrollY; await render(); scrollTo(0, y); if (sel) $(sel)?.focus({ preventScroll: true }); }
 let toastT;
 function toast(s) { const el = $('#toast'); el.textContent = s; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3200); }
 const copy = async (s) => { try { await navigator.clipboard.writeText(s); toast(t('copied')); } catch { prompt(t('copyLink'), s); } };
@@ -369,7 +395,7 @@ const ACT = {
   factcsv: () => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([factCsv(factScreen())], { type: 'text/csv' })), download: 'svitlo-fact.csv' }); a.click(); },
   install: async () => { await ui.installer.prompt(); ui.installer = null; render(); },
   shareday: async () => { const p = place(); const c = ctx(p); if (await shareDay({ bits: c.bits(c.today), date: c.today, title: t('today'), queue: p.queue }) === 'saved') toast(t('saved')); },
-  sharestats: async () => { const me = statRows(); if (me.rows.length && await shareStats({ me, queue: statTarget().queue }) === 'saved') toast(t('saved')); },
+  sharestats: async () => { const s = statTarget(); const me = compute(D[s.op].history, s.queue, OPS[s.op].queues, kyiv().date, S.period === 'all' ? '30' : S.period).me; if (me.rows.length && await shareStats({ me, queue: statTarget().queue }) === 'saved') toast(t('saved')); },
   csv: () => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv(statRows().rows)], { type: 'text/csv' })), download: `svitlo-${statTarget().queue}.csv` }); a.click(); },
 };
 function redrawTable() { const h = $('#tbl h2'); $('#tbl').innerHTML = h.outerHTML + table(statRows().rows, ui.sort, ui.allRows); }
@@ -383,7 +409,7 @@ document.addEventListener('click', (ev) => {
   else if (d.smode) { S.statMode = d.smode; ui.allRows = false; save(); render(); }
   else if (d.tab) { ui.tab = d.tab; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); setTimeout(() => main.classList.remove('enter'), 1400); history.replaceState(null, '', d.tab === 'now' ? location.pathname : `#${d.tab}`); scrollTo(0, 0); render(); if (d.tab === 'stats' && !D[statTarget().op]) refresh(); }
   else if (d.place) { S.active = d.place; ui.tab = 'now'; ui.statSel = null; history.replaceState(null, '', location.pathname); save(); render(); }
-  else if (d.view) { S.view = d.view; save(); const x = scrollX; const y = scrollY; const sl = $('.stage .seg').scrollLeft; render(); $('.stage .seg').scrollLeft = sl; scrollTo(x, y); $(`[data-view=${d.view}]`).focus({ preventScroll: true }); }
+  else if (d.view) { S.view = d.view; save(); const x = scrollX; const y = scrollY; render(); scrollTo(x, y); $(`[data-view=${d.view}]`).focus({ preventScroll: true }); }
   else if (d.period) { S.period = d.period; ui.allRows = false; save(); render(); }
   else if (d.sort) { ui.sort = { key: d.sort, dir: ui.sort.key === d.sort ? -ui.sort.dir : -1 }; redrawTable(); $(`[data-sort=${d.sort}]`).focus(); }
   else if (d.set) { const [k, v] = d.set.split(':'); S[k] = v; if (k === 'lang') setLang(v); else ui.preview = null; save(); keep(`[data-set="${d.set}"]`); }
@@ -426,17 +452,18 @@ document.addEventListener('submit', (ev) => {
   const f = ev.target; ev.preventDefault();
   if (f.dataset.form === 'import') { if (importLink(f.link.value)) { render(); refresh(); autoSync(); } else toast(t('badLink')); }
 });
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ui.installer = e; if (ui.tab === 'places') render(); });
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ui.installer = e; if (ui.tab === 'settings') keep(); });
 addEventListener('hashchange', () => { if (importLink(location.hash)) { history.replaceState(null, '', location.pathname); ui.tab = 'now'; refresh(); autoSync(); } });
-let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (ui.tab === 'stats') render(); } });
+let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (ui.tab === 'stats') render(); else edges(); } });
+addEventListener('scroll', (ev) => { if (ev.target.classList?.contains('seg')) edges(); }, { passive: true, capture: true });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); autoSync(false, false); } });
-setInterval(() => { if (!document.hidden && ui.tab === 'now' && !dlg.open && place()) { const y = scrollY; const sl = $('.stage .seg')?.scrollLeft; nowPage(); if (sl) $('.stage .seg').scrollLeft = sl; scrollTo(0, y); } }, 30000);
+setInterval(() => { if (!document.hidden && ui.tab === 'now' && !dlg.open && place()) { const y = scrollY; render(); scrollTo(0, y); } }, 30000);
 setInterval(() => { if (!document.hidden) { refresh(); autoSync(false, false); } }, 300000);
-bindTips(document.body, $('#tip'));
+bindTips(document.body, $('#tip')); document.fonts?.ready.then(edges);
 
 if (importLink(location.hash)) history.replaceState(null, '', location.pathname);
 render();
-finishLogin().then((c) => { if (c) { S.cloud = c; ui.tab = 'places'; save(); render(); } return !!c; }).catch((e) => { ui.tab = 'places'; render(); toast(t(ERR[e.code] ?? 'cNet')); return false; })
+finishLogin().then((c) => { if (c) { S.cloud = c; ui.tab = 'settings'; save(); render(); } return !!c; }).catch((e) => { ui.tab = 'settings'; render(); toast(t(ERR[e.code] ?? 'cNet')); return false; })
   .then((fresh) => refresh().then(() => { checkMoves(); autoSync(fresh, false); }));
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 export { S, kyivMs };

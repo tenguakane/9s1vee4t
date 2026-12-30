@@ -2,8 +2,8 @@
 import { addDays, hhmm, kyiv, kyivMs, weekday } from './core.js';
 import { ON_TIME, compare, summary } from './facts.js';
 import { dateStr, dur, num, t, wd } from './i18n.js';
-import { barPath, frame, lightDefs, xticks } from './stats.js';
-import { esc } from './views.js';
+import { barPath, frame, gainDef, xticks } from './stats.js';
+import { esc, hatchDef } from './views.js';
 
 const tm = (ms) => hhmm(kyiv(ms).min);
 export function span(a, b) {
@@ -19,16 +19,17 @@ export function shift(min) {
 /** Блок під статусом. c: контекст, marks: відмітки місця, slot: відрізок графіка без світла зараз, st: стан, last: останнє невідмічене. */
 export function factBox({ marks, slot, st, last, lastPlanEnd, today }) {
   const open = marks.find((f) => !f.n && f.b == null); const day = (ms) => (kyiv(ms).date === today ? '' : `${dateStr(kyiv(ms).date, { day: 'numeric', month: 'short' })} `);
-  let text = ''; let b = ''; const btn = (act, label, sec) => `<button class="btn${sec ? ' sec' : ''}" data-fact="${act}">${label}</button>`; const fix = (f) => `<button class="btn txt" data-fedit="${f.i}">${t('fFix')}</button>`;
-  if (open) {
-    text = t('fSince', { t: `${day(open.a)}${tm(open.a)}` });
-    b = btn('on', t('fTurnedOn')) + (!slot && lastPlanEnd > open.a ? btn(`onat:${lastPlanEnd}`, t('fTurnedOnAt', { t: tm(lastPlanEnd) }), 1) : '') + fix(open);
-  } else if (slot && st === '0') {
+  const btn = (act, label, main) => `<button class="btn${main ? '' : ' sec'}" data-fact="${act}">${label}</button>`; const fix = (f) => `<button class="btn txt" data-fedit="${f.i}">${t('fFix')}</button>`;
+  const row = (label, buttons, about = '') => `<div class="ask" role="group"${about ? ` aria-label="${esc(about)}"` : ''}><p>${label}</p><div class="actions">${buttons}</div></div>`;
+  let now;
+  if (open) now = row(t('fSince', { t: `${day(open.a)}${tm(open.a)}` }), btn('on', t('fTurnedOn'), 1) + (!slot && lastPlanEnd > open.a ? btn(`onat:${lastPlanEnd}`, t('fTurnedOnAt', { t: tm(lastPlanEnd) })) : '') + fix(open));
+  else if (slot && st === '0') {
     const f = [...marks].reverse().find((x) => x.a < slot.b && (x.b ?? 0) > slot.a);
-    text = f.n ? t('fSkipped') : t('fBackAt', { t: tm(f.b) }); b = btn('off', t('fTurnedOff')) + fix(f);
-  } else if (slot) { text = t('fReally'); b = btn('off', t('fTurnedOff')) + btn('skip', t('fIsOn'), 1); } else b = btn('off', t('fTurnedOff')) + `<button class="btn txt" data-fact="new">${t('fOther')}</button>`;
-  const ask = last && !open ? `<div class="ask"><p>${t('fHow', { x: `${day(last.a)}${span(last.a, last.b)}` })}</p><div class="actions">${btn(`plan:${last.a}:${last.b}`, t('fAsPlan'), 1)}${btn(`no:${last.a}:${last.b}`, t('fNo'), 1)}<button class="btn txt" data-fnew="${last.a}:${last.b}">${t('fOther')}</button></div></div>` : '';
-  return `<div class="fact">${text ? `<p>${text}</p>` : ''}<div class="actions">${b}</div>${ask}</div>`;
+    now = row(f.n ? t('fSkipped') : t('fBackAt', { t: tm(f.b) }), btn('off', t('fTurnedOff')) + fix(f));
+  } else now = row(t('fNow'), btn('off', t('fTurnedOff')) + (slot ? btn('skip', t('fIsOn')) : ''));
+  const past = last && !open ? row(`${day(last.a)}<span>${span(last.a, last.b)}</span>`, btn(`plan:${last.a}:${last.b}`, t('fAsPlan')) + btn(`no:${last.a}:${last.b}`, t('fNo')), t('fHow', { x: `${day(last.a)}${span(last.a, last.b)}` })) : '';
+  const other = open ? '' : `<button class="btn txt" ${past ? `data-fnew="${last.a}:${last.b}"` : 'data-fact="new"'}>${t('fOther')}</button>`;
+  return `<section class="fact"><div class="fhead"><h2>${t('fReally')}</h2>${other}</div>${now}${past}</section>`;
 }
 
 /* ---------- сторінка порівняння ---------- */
@@ -49,7 +50,7 @@ function shifts(events, W) {
   const top = Math.max(...rows.flatMap((e) => [Math.abs(e.start), Math.abs(e.end ?? 0)])); const m = [10, 20, 30, 60, 90, 120, 180, 240, 360, 480, 720].find((x) => x >= top) ?? Math.ceil(top / 120) * 120;
   const f = frame(rows.length, W, 220, m, -m, m / 2); const w = Math.min(22, Math.max(2, (f.bw - 6) / 2)); const clamp = (v) => f.y(v);
   const bars = rows.map((e, i) => { const mid = f.x(i) + f.bw / 2; return `${e.start ? `<path class="b" style="--i:${i}" fill="url(#gA)" d="${barPath(mid - w - 1, w, f.y(0), clamp(e.start))}"/>` : ''}${e.end ? `<path class="b" style="--i:${i}" fill="url(#gB)" d="${barPath(mid + 1, w, f.y(0), clamp(e.end))}"/>` : ''}<rect class="hit" x="${f.x(i)}" y="26" width="${f.bw}" height="168" rx="6" data-tip="${esc(`<b>${dateStr(kyiv(e.plan.a).date)}, ${span(e.plan.a, e.plan.b)}</b><br>${t('fLgStart')}: ${shift(e.start)}${e.end == null ? '' : `<br>${t('fLgEnd')}: ${shift(e.end)}`}`)}"/>`; }).join('');
-  return `<section><h2>${t('fShiftH')}</h2><p class="mute">${t('fShiftSub')}</p><div class="legend"><span><i style="background:var(--g1)"></i>${t('fLgStart')}</span><span><i style="background:var(--gain)"></i>${t('fLgEnd')}</span></div><div class="chart"><svg viewBox="0 0 ${W} 220" role="img" aria-label="${t('fShiftH')}"><defs><linearGradient id="gA" gradientUnits="userSpaceOnUse" x1="${f.L}" x2="${W}" y1="0" y2="0"><stop offset="0" style="stop-color:var(--g1)"/><stop offset="1" style="stop-color:var(--g2)"/></linearGradient>${lightDefs('gB', f.L, W)}</defs>${f.grid}<path d="M${f.L} ${f.y(0)}H${W}" stroke="var(--mute)" stroke-width="1.5"/>${bars}${xticks(rows.map((e) => kyiv(e.plan.a).date), f)}</svg></div></section>`;
+  return `<section><h2>${t('fShiftH')}</h2><p class="mute">${t('fShiftSub')}</p><div class="legend"><span><i class="k-off"></i>${t('fLgStart')}</span><span><i style="background:var(--gain)"></i>${t('fLgEnd')}</span></div><div class="chart"><svg viewBox="0 0 ${W} 220" role="img" aria-label="${t('fShiftH')}"><defs>${hatchDef('gA', 6, 'var(--off-bar)')}${gainDef('gB')}</defs>${f.grid}<path d="M${f.L} ${f.y(0)}H${W}" stroke="var(--mute)" stroke-width="1.5"/>${bars}${xticks(rows.map((e) => kyiv(e.plan.a).date), f)}</svg></div></section>`;
 }
 export function modeSwitch(mode) {
   return `<div class="seg" role="group">${[['plan', 'mPlan'], ['fact', 'mFact']].map(([k, l]) => `<button data-smode="${k}" aria-pressed="${k === mode}">${t(l)}</button>`).join('')}</div>`;
@@ -57,8 +58,8 @@ export function modeSwitch(mode) {
 export const LIMIT = 12;
 export function factPage({ places, p, plan, marks, from, now, period, all, width }) {
   const events = compare(plan, marks, now); const s = summary(events); const W = Math.max(280, Math.min(1160, width - 40));
-  const bar = `<div class="bar">${modeSwitch('fact')}<select id="factp" aria-label="${t('places')}">${places.map((x) => `<option value="${x.id}"${x.id === p.id ? ' selected' : ''}>${esc(x.name)}, ${x.queue}</option>`).join('')}</select>
-<div class="seg" role="group" aria-label="${t('period')}">${[['7', 'per7'], ['30', 'per30'], ['all', 'perAll']].map(([v, l]) => `<button data-period="${v}" aria-pressed="${v === period}">${t(l)}</button>`).join('')}</div><button class="btn" data-fact="new">${t('fAdd')}</button></div>`;
+  const bar = `<div class="bar">${modeSwitch('fact')}<div class="scope"><select id="factp" aria-label="${t('places')}">${places.map((x) => `<option value="${x.id}"${x.id === p.id ? ' selected' : ''}>${esc(x.name)}, ${x.queue}</option>`).join('')}</select>
+<div class="seg" role="group" aria-label="${t('period')}">${[['7', 'per7'], ['30', 'per30'], ['all', 'perAll']].map(([v, l]) => `<button data-period="${v}" aria-pressed="${v === period}">${t(l)}</button>`).join('')}</div></div></div>`;
   const kpi = (v, l) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
   const has = s.marked + s.extra > 0;
   const lead = has ? `<div class="lead">${kpi(s.marked ? t('kCleanV', { n: s.happened, m: s.marked }) : '0', t('fKHappened'))}${kpi(s.start == null ? '–' : Math.abs(s.start) < ON_TIME ? t('fOnTime') : dur(Math.abs(s.start)), s.start == null || Math.abs(s.start) < ON_TIME ? t('fKStart') : t(s.start > 0 ? 'fKStartL' : 'fKStartE'))}${kpi(s.end == null ? '–' : Math.abs(s.end) < ON_TIME ? t('fOnTime') : dur(Math.abs(s.end)), s.end == null || Math.abs(s.end) < ON_TIME ? t('fKEnd') : t(s.end > 0 ? 'fKEndL' : 'fKEndE'))}${kpi(s.extra, `${t('fKExtra')}${s.extra ? `, ${dur(s.extraMin)}` : ''}`)}</div>
@@ -73,7 +74,7 @@ export function factPage({ places, p, plan, marks, from, now, period, all, width
   return { events, html: `<div class="page panel">${bar}${lead}
 ${st ? `<section><h2>${t('fDays')}</h2><p class="mute">${t('fDaysSub')}</p><div class="chart">${st}</div><div class="legend"><span><i class="k-off"></i>${t('lgOff')}</span><span><i class="k-extra"></i>${t('fExtra')}</span><span><i class="k-q"></i>${t('fTodo')}</span></div></section>` : ''}
 ${shifts(events, W)}
-<section id="flist"><h2>${t('fList')}</h2><p class="mute">${s.todo ? t('fTodoN', { n: s.todo }) : ''}</p><div class="tw"><table class="left"><thead><tr>${['thDate', 'fPlan', 'fFact', 'fLgStart', 'fLgEnd'].map((k) => `<th scope="col">${t(k)}</th>`).join('')}<th></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>
+<section id="flist"><div class="bar"><h2>${t('fList')}</h2><button class="btn" data-fact="new">${t('fAdd')}</button></div><p class="mute">${s.todo ? t('fTodoN', { n: s.todo }) : ''}</p><div class="tw"><table class="left"><thead><tr>${['thDate', 'fPlan', 'fFact', 'fLgStart', 'fLgEnd'].map((k) => `<th scope="col">${t(k)}</th>`).join('')}<th></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>
 <div class="actions" style="margin-top:16px">${!all && events.length > LIMIT ? `<button class="btn sec" data-act="allrows">${t('more')} (${events.length})</button>` : ''}${has ? `<button class="btn txt" data-act="factcsv">${t('csv')}</button>` : ''}</div></section>
 <p class="mute small">${t('fNote')}</p></div>` };
 }

@@ -1,17 +1,13 @@
 // Картинка для месенджерів: день або статистика.
 import { hoursOff, intervals, hhmm } from './core.js';
-import { dateStr, dur, num, t } from './i18n.js';
+import { dateStr, hrs, num, t } from './i18n.js';
 import { house } from './views.js';
+import { monthHouse } from './month.js';
 
 const W = 1080; const H = 1350;
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-async function fontData(f) {
-  const u8 = new Uint8Array(await (await fetch(`fonts/${f}`)).arrayBuffer());
-  let s = ''; for (const c of u8) s += String.fromCharCode(c);
-  return `data:font/woff2;base64,${btoa(s)}`;
-}
 async function base() {
-  await Promise.all(['800 60px "Fixel Display"', '600 30px "Fixel Text"', '400 30px "Fixel Text"'].map((f) => document.fonts.load(f, 'Aя')));
+  await Promise.all(['600 60px "Fixel Display"', '500 30px "Fixel Text"', '400 30px "Fixel Text"'].map((f) => document.fonts.load(f, 'Aя')));
   const cv = Object.assign(document.createElement('canvas'), { width: W, height: H }); const x = cv.getContext('2d');
   const bg = x.createLinearGradient(0, 0, W * 0.6, H); bg.addColorStop(0, css('--sky')); bg.addColorStop(1, css('--sky2')); x.fillStyle = bg; x.fillRect(0, 0, W, H); x.fillStyle = css('--on-sky'); x.textBaseline = 'alphabetic';
   return { cv, x };
@@ -25,39 +21,35 @@ async function out(cv, name) {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   return 'saved';
 }
+/** Малює будинок унизу картки, вписуючи його у висоту h і ширину maxW.
+    Написи пише сам canvas: шрифти всередині SVG-картинки не завжди встигають завантажитися. */
+async function building(x, code, h, maxW) {
+  const [vw, vh] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(code).slice(1).map(Number); const k = Math.min(h / vh, maxW / vw); const X = (W - vw * k) / 2; const Y = H - vh * k;
+  const host = Object.assign(document.createElement('div'), { innerHTML: code }); host.style.cssText = `position:absolute;left:-9999px;top:0;width:${vw}px;color:${css('--on-sky')}`; document.body.append(host);
+  const words = [...host.querySelectorAll('text')].map((e) => { const c = getComputedStyle(e); return { s: e.textContent, x: +e.getAttribute('x'), y: +e.getAttribute('y'), align: { middle: 'center', end: 'right' }[c.textAnchor] ?? 'left', fill: c.fill, font: `${c.fontWeight} ${parseFloat(c.fontSize) * k}px ${c.fontFamily}` }; });
+  host.remove();
+  const svg = code.replace(/<style>[^]*?<\/style>/, '').replace(/<text[^>]*>[^<]*<\/text>/g, '').replace(/var\((--[\w-]+)\)/g, (_, v) => css(v).replace(/"/g, "'"))
+    .replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(vw * k * 1.5)}" height="${Math.round(vh * k * 1.5)}" style="color:${css('--on-sky')}" `);
+  const img = new Image(); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; await img.decode();
+  x.drawImage(img, X, Y, vw * k, vh * k); x.save();
+  for (const w of words) { x.font = w.font; x.fillStyle = w.fill; x.textAlign = w.align; x.fillText(w.s, X + w.x * k, Y + w.y * k); }
+  x.restore();
+}
 export async function shareDay({ bits, date, title, queue }) {
   const { cv, x } = await base(); const off = hoursOff(bits);
-  x.font = '600 38px "Fixel Text"'; x.fillText(`${title}, ${dateStr(date)}`, 80, 118);
-  fit(x, off ? `${dur(off * 60)} ${t('kTotal')}` : t('factClean'), '800 $px "Fixel Display"', 92, W - 160);
-  x.fillText(off ? `${dur(off * 60)} ${t('kTotal')}` : t('factClean'), 76, 212);
+  x.font = '500 38px "Fixel Text"'; x.fillText(`${title}, ${dateStr(date)}`, 80, 118);
+  fit(x, off ? `${hrs(off)} ${t('kTotal')}` : t('factClean'), '600 $px "Fixel Display"', 92, W - 160);
+  x.fillText(off ? `${hrs(off)} ${t('kTotal')}` : t('factClean'), 76, 212);
   const list = intervals(bits).filter((s) => s.state === '1').map((s) => `${hhmm(s.from)}–${hhmm(s.to)}`).join('   ');
-  if (list) { fit(x, list, '600 $px "Fixel Text"', 40, W - 160); x.fillText(list, 80, 276); }
-  const [d, tx] = await Promise.all([fontData('fixel-display-latin-800-normal.woff2'), fontData('fixel-text-latin-600-normal.woff2')]);
-  let svg = house(bits, { queue }).replace(/var\((--[\w-]+)\)/g, (_, v) => css(v).replace(/"/g, "'"));
-  svg = svg.replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="1650" `)
-    .replace('<style>', `<style>@font-face{font-family:'Fixel Display';font-weight:800;src:url(${d})}@font-face{font-family:'Fixel Text';font-weight:600;src:url(${tx})}`);
-  const img = new Image(); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; await img.decode();
-  const [vw, vh] = /viewBox="0 0 (\d+) (\d+)"/.exec(svg).slice(1).map(Number); const h = 990; const w = (h * vw) / vh;
-  x.drawImage(img, (W - w) / 2, H - h, w, h);
+  if (list) { fit(x, list, '500 $px "Fixel Text"', 40, W - 160); x.fillText(list, 80, 276); }
+  await building(x, house(bits, { queue }), 990, W);
   return out(cv, `svitlo-${date}.png`);
 }
 export async function shareStats({ me, queue }) {
   const { cv, x } = await base(); const r = me.rows; const n = r.length; const d = (s) => dateStr(s, { day: 'numeric', month: 'short' });
-  x.font = '600 38px "Fixel Text"'; x.fillText(`${t('queue', { q: queue })}, ${d(r[0].date)}–${d(r[n - 1].date)}`, 80, 118);
-  x.font = '800 200px "Fixel Display"'; x.fillText(`${num(me.total)} ${t('hour')}`, 68, 310);
-  x.font = '600 46px "Fixel Text"'; x.fillText(`${t('kTotal')}, ${num((me.total / n / 24) * 100, 0)} %`, 80, 404);
-  const max = Math.max(8, ...r.map((v) => v.hours)); const y0 = 1010; const h = 540; const bw = (W - 160) / n;
-  const g = x.createLinearGradient(80, 0, W - 80, 0); g.addColorStop(0, css('--g1')); g.addColorStop(0.55, css('--g2')); g.addColorStop(1, css('--g3'));
-  const panel = css('--page'); x.fillStyle = panel; x.globalAlpha = 0.86; x.beginPath(); x.roundRect(48, y0 - h - 40, W - 96, h + 118, 36); x.fill(); x.globalAlpha = 1;
-  r.forEach((v, i) => {
-    const bh = (v.hours / max) * h; const w = Math.max(3, bw * 0.78); const px = 80 + i * bw;
-    x.fillStyle = g; x.beginPath(); if (bh) x.roundRect(px, y0 - bh, w, bh, [Math.min(8, w / 2, bh), Math.min(8, w / 2, bh), 0, 0]); x.fill();
-  });
-  x.fillStyle = css('--ink'); x.fillRect(80, y0, W - 160, 4); x.font = '400 30px "Fixel Text"';
-  x.fillText(d(r[0].date), 80, y0 + 46); x.textAlign = 'right'; x.fillText(d(r[n - 1].date), W - 80, y0 + 46); x.textAlign = 'left'; x.fillStyle = css('--on-sky');
-  [[`${num(me.avg)} ${t('hour')}`, t('kAvg')], [`${num(me.longest)} ${t('hour')}`, t('kLong')], [`${me.clean}`, t('kCleanS')]].forEach(([v, l], i) => {
-    const px = 80 + i * 318; x.font = '800 62px "Fixel Display"'; x.fillText(v, px - 2, 1186);
-    fit(x, l, '400 $px "Fixel Text"', 28, 300); x.fillText(l, px, 1232);
-  });
+  x.font = '500 38px "Fixel Text"'; x.fillText(`${t('queue', { q: queue })}, ${d(r[0].date)}–${d(r[n - 1].date)}`, 80, 118);
+  x.font = '600 170px "Fixel Display"'; x.fillText(`${num(me.total)} ${t('hour')}`, 70, 278);
+  x.font = '500 40px "Fixel Text"'; x.fillText(`${t('kTotal')}, ${num((me.total / n / 24) * 100, 0)} %`, 80, 340);
+  await building(x, monthHouse(r, { queue, W: 620 }), 980, W - 90);
   return out(cv, `svitlo-stats-${queue}.png`);
 }

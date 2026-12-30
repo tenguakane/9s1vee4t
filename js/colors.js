@@ -40,8 +40,9 @@ let last = ''; let set = [];
 export function applyColors(colors) {
   const key = colors ? `${root.dataset.look}|${root.dataset.theme}|${colors.lit}|${colors.dark}` : ''; if (key === last) return; last = key;
   for (const k of set) root.style.removeProperty(`--${k}`);
-  set = []; if (!colors) return;
-  for (const [k, v] of Object.entries(derive(colors, css('--page'), root.dataset.look === 'night', css('--now')))) { root.style.setProperty(`--${k}`, v); set.push(k); }
+  set = []; delete root.dataset.own; if (!colors) return; root.dataset.own = '';
+  const flat = !root.dataset.theme.startsWith('glass'); // рівна фарба без переходів
+  for (const [k, w] of Object.entries(derive(colors, css('--page'), root.dataset.look === 'night', css('--now')))) { const v = flat && k === 'lit2' ? colors.lit : flat && k === 'dark2' ? colors.dark : w; root.style.setProperty(`--${k}`, v); set.push(k); }
 }
 export const themeColors = () => ({ lit: css('--lit').toLowerCase(), dark: css('--dark').toLowerCase() });
 export const okColor = (c) => /^#[0-9a-f]{6}$/i.test(c ?? '');
